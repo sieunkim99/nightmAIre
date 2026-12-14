@@ -32,10 +32,11 @@ server/
   storyPrompts.mjs # 악몽 이야기 엔진 (6장면 구조, eval/에서 선정)
   dreamShape.mjs # 이야기 → 앱 꿈 객체 변환 (장면 → 캔버스 쇼트)
   images.mjs     # 장면 그림 생성 (gpt-image-2.6-flare, 1번 그림을 참고 이미지로 주인공 통일)
-  imagePrompts.mjs # 그림 화풍·주인공 고정 프롬프트
+  imagePrompts.mjs # 그림 화풍(H2)·장면별 색·주인공 고정 프롬프트
   prompts.mjs    # 되돌리기 판정 프롬프트 (+ 이전 Futures Wheel 생성 프롬프트, eval baseline용)
   demo.mjs       # 오프라인 데모 콘텐츠/판정기
-  index.mjs      # API + 연구 데이터 로그 (server/data/events.jsonl, append-only)
+  index.mjs      # API
+  storage.mjs    # 로그·장면 그림 저장 (Supabase가 설정돼 있으면 Supabase, 아니면 server/data/)
 src/
   components/    # 재료입력(채팅 재연) → 다이얼 → 수면의식 → 꿈 플레이어 → 되돌리기 → 콘솔
   lib/           # API 클라이언트, localStorage 세션 저장
@@ -51,11 +52,11 @@ src/
    - `ACCESS_CODE`: 동료에게만 알려줄 접속 코드 — **공개 서버는 소유자 키로 과금되므로 꼭 설정 권장.** 설정하면 생성/판정 시 코드를 한 번 묻고 기기에 저장된다.
 3. 배포 완료 후 `https://<서비스명>.onrender.com` 링크를 접속 코드와 함께 공유
 
-주의: 무료 티어는 15분 유휴 시 잠들었다가 첫 접속에 ~1분 걸리고, 디스크가 임시라 서버 로그(`events.jsonl`)는 재배포 시 사라진다 — 워크숍 후 콘솔에서 "서버 로그 내보내기"로 즉시 백업할 것.
+주의: 무료 티어는 15분 유휴 시 잠들었다가 첫 접속에 ~1분 걸린다. 디스크가 임시라서 `SUPABASE_URL`·`SUPABASE_SERVICE_ROLE_KEY`를 넣지 않으면 서버 로그와 장면 그림이 재배포 때 사라진다. Supabase를 쓰려면 프로젝트(지역: Seoul)를 만들고 `supabase/schema.sql`을 SQL Editor에서 한 번 실행한다.
 
 ## 연구 데이터
 
-- 모든 입력·생성·비판·원칙·판정이 `server/data/events.jsonl`에 기록됨
+- 모든 입력·생성·비판·원칙·판정이 Supabase `events` 테이블(설정이 없으면 `server/data/events.jsonl`)에 기록됨
 - 우상단 "콘솔" → 교사/연구자 화면: 악몽 갤러리, 최악의 악몽 투표, JSON 내보내기
 - 생성된 악몽마다 `riskCardIds`로 근거 문헌 construct가 태깅되어 분석 시 자동 코딩 가능
 
@@ -82,7 +83,7 @@ nightmAIre는 "악몽"이라는 사변적 꿈을 PD stimuli로 쓰는 **RtD 프�
 
 6장면(opening → rule → wish → cost → climax → wake). 쓰기 전에 위험 카드 하나와 근거를 고르게 하고, 원인(causes)마다 카드와 근거 논문이 태깅된다 (*terrifying but true*). 장면은 [server/dreamShape.mjs](server/dreamShape.mjs)가 beat·장소·문장에서 캔버스 쇼트(무대·인물 포즈·사건·카메라)로 옮긴다 — 모델에게 쇼트까지 쓰게 하면 평가한 프롬프트가 달라지기 때문.
 
-장면 그림은 [server/images.mjs](server/images.mjs)가 OpenAI 이미지 모델로 그린다 (eval/images.mjs로 3개 모델 비교 후 gpt-image-2.6-flare 채택: 장당 약 $0.036, 6장 약 20초). 1번 장면을 먼저 그리고 나머지 5장은 1번을 참고 이미지로 넘겨 주인공 모습과 화풍을 맞춘다. 그림이 다 나온 뒤 꿈을 보여주며, 실패한 장면이나 OPENAI_API_KEY가 없는 환경에서는 캔버스 쇼트로 대신한다. 되돌리기 화면에서는 같은 그림에 끊어낸 원인만큼 새벽빛이 번진다.
+장면 그림은 [server/images.mjs](server/images.mjs)가 OpenAI 이미지 모델로 그린다 (eval/images.mjs로 3개 모델 비교 후 gpt-image-2.6-flare 채택: 장당 약 $0.036, 6장 약 20초). 1번 장면을 먼저 그리고 나머지 5장은 1번을 참고 이미지로 넘겨 주인공 모습과 화풍을 맞춘다. 화풍은 eval/styles.mjs로 후보를 비교해 고른 H2: 단순한 그림책 선과 색연필·종이 질감, 주인공(크림색 파자마)과 핵심 물건만 은은하게 빛나고, 색은 이야기 박자마다 바뀐다(시작 보라·주황 → 소원 금빛 → 대가 회녹색 → 결정적 순간 남색 → 깨어남 새벽 분홍). 그림이 다 나온 뒤 꿈을 보여주며, 실패한 장면이나 OPENAI_API_KEY가 없는 환경에서는 캔버스 쇼트로 대신한다. 되돌리기 화면에서는 같은 그림에 끊어낸 원인만큼 새벽빛이 번진다.
 
 ### 3. 문헌 Grounding — 악몽 카드 덱
 
@@ -99,7 +100,7 @@ nightmAIre는 "악몽"이라는 사변적 꿈을 PD stimuli로 쓰는 **RtD 프�
 | 행동 원칙 + 판정 결과 | 4단계 | 아이가 아는/모르는 예방 지식 → 교육 내용 identify |
 | wheel 전체·selectedPath·judgment·evidence | 생성 시 | 입력→문헌 construct 매핑의 추적 가능성 |
 
-모든 이벤트는 서버 `server/data/events.jsonl`(append-only)과 기기 localStorage에 이중 기록되고, 교사/연구자 콘솔에서 갤러리·최악의 악몽 투표·JSON 내보내기를 제공한다.
+모든 이벤트는 서버 저장소(Supabase `events` 테이블, 설정이 없으면 `server/data/events.jsonl`)와 기기 localStorage에 이중 기록되고, 교사/연구자 콘솔에서 갤러리·최악의 악몽 투표·JSON 내보내기를 제공한다.
 
 ### 5. 안전·윤리 장치
 

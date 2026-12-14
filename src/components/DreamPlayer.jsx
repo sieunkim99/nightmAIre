@@ -30,8 +30,11 @@ export default function DreamPlayer({ dream, mode, nickname, onReaction, onCriti
   const last = cuts.length - 1;
   const c = cuts[phase === "wake" ? last : cut];
   const who = nickname || "나";
+  // 그림책 모드: 장면 그림(H2)이 있으면 화면 전체를 종이로 바꾸고, 바탕색을 장면의 박자(beat)에 맞춘다.
+  const book = cuts.some((x) => x.img);
+  const beat = phase === "wake" ? "wake" : dream.scenes?.[cut]?.beat || "rule";
 
-  return (
+  const body = (
     <div>
       <div className="dream-title">
         「{dream.title}」
@@ -136,6 +139,20 @@ export default function DreamPlayer({ dream, mode, nickname, onReaction, onCriti
           )}
         </div>
       )}
+    </div>
+  );
+
+  if (!book) return body;
+  return (
+    <div className="book" data-beat={beat}>
+      <svg className="book-paper" aria-hidden="true">
+        <filter id="paper-grain">
+          <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3" stitchTiles="stitch" />
+          <feColorMatrix values="0 0 0 0 0.2  0 0 0 0 0.18  0 0 0 0 0.3  0 0 0 0.55 0" />
+        </filter>
+        <rect width="100%" height="100%" filter="url(#paper-grain)" />
+      </svg>
+      <div className="book-inner">{body}</div>
     </div>
   );
 }

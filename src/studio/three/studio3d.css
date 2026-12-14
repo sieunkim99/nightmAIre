@@ -1,0 +1,56 @@
+/* 종이 인형극 3D 화면. 3D 캔버스가 화면 전체, 입력은 그 위에 뜨는 종이 패널. */
+.s3d { position: fixed; inset: 0; background: var(--room-ui); color: #2a2547; font-family: "Gowun Dodum", sans-serif; }
+.s3d canvas { display: block; touch-action: none; }
+
+.s3d-hint, .s3d-hover, .s3d-toast {
+  position: absolute; left: 50%; transform: translateX(-50%); margin: 0;
+  font-family: "Gaegu", "Gowun Dodum", sans-serif; font-size: 21px; text-align: center; pointer-events: none;
+  padding: 4px 16px; max-width: calc(100% - 32px);
+}
+.s3d-hint { top: calc(64px + env(safe-area-inset-top, 0px)); color: #4a4266; }
+.s3d-hover { bottom: calc(28px + env(safe-area-inset-bottom, 0px)); background: #fff8ee; border-radius: 14px 6px 12px 5px / 6px 12px 5px 14px; box-shadow: 0 0 18px 4px rgba(255, 246, 225, .7); }
+.s3d-toast { top: 40%; background: #2a2547; color: #fff8ee; border-radius: 10px; }
+
+.s3d-panel {
+  position: absolute; background: #fbf6ef; border: 1.5px solid rgba(42, 37, 71, .28);
+  border-radius: 18px 8px 16px 6px / 8px 16px 6px 18px; padding: 22px 24px;
+  box-shadow: 6px 8px 0 rgba(42, 37, 71, .08);
+  background-image: radial-gradient(rgba(42, 37, 71, .05) 1px, transparent 1px); background-size: 5px 5px;
+}
+.s3d-intro { left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-.6deg); width: min(440px, calc(100% - 32px)); display: grid; gap: 10px; }
+.s3d-side { right: max(16px, env(safe-area-inset-right, 0px)); top: 50%; transform: translateY(-50%) rotate(.4deg); width: min(380px, calc(100% - 32px)); display: grid; gap: 10px; }
+@media (max-width: 720px) { .s3d-side { top: auto; bottom: 16px; transform: none; max-height: 62vh; overflow: auto; } }
+
+.s3d-panel h1, .s3d-panel h2 { font-family: "Gaegu", sans-serif; font-weight: 700; margin: 0; line-height: 1.25; }
+.s3d-panel h1 { font-size: 34px; } .s3d-panel h2 { font-size: 25px; }
+.s3d-panel p { margin: 0; line-height: 1.7; }
+.s3d-kicker { font-family: "Gaegu", sans-serif; font-size: 18px; color: #6a5f88; }
+.s3d-side .s3d-kicker { display: inline-block; justify-self: start; background: var(--tab); padding: 0 10px; border-radius: 4px; color: #2a2547; }
+.s3d-label, .s3d-panel label { font-family: "Gaegu", sans-serif; font-size: 19px; color: #5a5276; margin-top: 4px; }
+.s3d-panel input, .s3d-panel textarea {
+  font: inherit; font-size: 17px; color: #2a2547; background: #fffdf9; border: 1.5px solid rgba(42, 37, 71, .3);
+  border-radius: 6px 12px 8px 14px / 12px 6px 14px 8px; padding: 10px 12px; resize: vertical;
+}
+.s3d-panel input:focus, .s3d-panel textarea:focus, .s3d-panel button:focus-visible { outline: 2px solid #8a6fd1; outline-offset: 2px; }
+.s3d-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.s3d-chip { font: inherit; font-size: 15px; background: transparent; color: #2a2547; border: 1.5px solid rgba(42, 37, 71, .3); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+.s3d-chip.on { background: #2a2547; color: #fff8ee; border-color: #2a2547; }
+.s3d-row { display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; margin-top: 6px; }
+.s3d-go, .s3d-ghost { font-family: "Gaegu", sans-serif; font-size: 21px; font-weight: 700; padding: 6px 20px; cursor: pointer; border-radius: 14px 6px 12px 5px / 6px 12px 5px 14px; }
+.s3d-go { background: #fff6e3; color: #2a2547; border: 0; box-shadow: 0 0 22px 6px rgba(255, 238, 200, .9), inset 0 0 0 1.5px rgba(42, 37, 71, .25); }
+.s3d-go:disabled { opacity: .45; box-shadow: inset 0 0 0 1.5px rgba(42, 37, 71, .25); cursor: default; }
+.s3d-ghost { background: transparent; border: 1.5px solid rgba(42, 37, 71, .3); color: #2a2547; }
+
+.s3d-fade { position: absolute; inset: 0; background: #2a2547; opacity: 0; pointer-events: none; transition: opacity .45s ease; }
+.s3d-fade.on { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .s3d-fade { transition: none; } }
+/* 낮은 화면(노트북·가로 태블릿): 패널을 줄이고 위 막대와 겹치지 않게 */
+@media (max-height: 700px) {
+  .s3d-panel { padding: 14px 18px; gap: 6px; }
+  .s3d-panel h1 { font-size: 26px; } .s3d-panel h2 { font-size: 21px; }
+  .s3d-panel p { line-height: 1.55; font-size: 15px; }
+  .s3d-intro { top: calc(50% + 24px); }
+  .s3d-go, .s3d-ghost { font-size: 18px; padding: 4px 16px; }
+}
+
+.s3d-loading { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; background: var(--room-ui); font-family: "Gaegu", sans-serif; font-size: 24px; color: #4a4266; }
