@@ -46,3 +46,9 @@ create index if not exists participants_family_idx on public.participants (famil
 
 alter table public.families enable row level security;
 alter table public.participants enable row level security;
+
+-- 링크 끊기: revoked가 true면 그 사람의 링크는 열리지 않는다 (다시 발급하면 새 코드가 생기고 false로 돌아간다).
+alter table public.participants add column if not exists revoked boolean not null default false;
+
+-- 보호자와 아이의 관계 (엄마, 아빠 등). 아이 화면에서 "지현 (엄마)"처럼 보여 주는 데 쓴다. 비어 있으면 "보호자"로 보인다.
+alter table public.participants add column if not exists relation text;

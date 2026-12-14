@@ -9,7 +9,7 @@
 }
 .wa * { box-sizing: border-box; }
 .wa button { font: inherit; cursor: pointer; }
-.wa-phone { position: relative; width: 100%; max-width: 430px; height: var(--app-h, 100dvh); overflow: hidden; background: var(--paper); box-shadow: 0 0 60px rgba(0,0,0,.4); }
+.wa-phone { position: relative; width: 100%; max-width: 480px; height: var(--app-h, 100dvh); overflow: hidden; background: var(--paper); box-shadow: 0 0 60px rgba(0,0,0,.4); }
 .wa-screen { position: absolute; inset: 0; display: flex; flex-direction: column; overflow-y: auto; animation: wa-fade .35s ease-out; }
 @keyframes wa-fade { from { opacity: 0; } }
 .wa .link { background: none; border: none; color: inherit; opacity: .7; font-size: 13px; padding: 4px 0; }
@@ -90,7 +90,7 @@
 /* 홈: 지금까지 만든 꿈 목록 + 아래 '꿈 만들기' */
 .wa-home { background: var(--paper2); overflow: hidden; }
 /* 홈 위쪽: 밤하늘 + 일주일 별자리. 아래 가장자리는 언덕처럼 둥글게. */
-.home-top { flex: none; position: relative; overflow: hidden; color: #f3eefc; padding: 18px 22px 36px;
+.home-top { flex: none; position: relative; overflow: hidden; color: #f3eefc; padding: 10px 22px 36px;
   background:
     radial-gradient(1.5px 1.5px at 12% 22%, rgba(255,255,255,.7), transparent 60%),
     radial-gradient(1px 1px at 46% 12%, rgba(255,255,255,.55), transparent 60%),
@@ -100,10 +100,17 @@
     radial-gradient(120% 90% at 85% -10%, #4a3f8a 0%, transparent 60%),
     linear-gradient(#221d45, #3a3270);
   border-radius: 0 0 50% 50% / 0 0 26px 26px; }
-.home-meta { display: flex; align-items: center; gap: 8px; padding-right: 44px; font-size: 12.5px; }
+.home-meta { display: flex; align-items: center; gap: 8px; height: 34px; padding-right: 44px; font-size: 12.5px; } /* 높이·위치를 소리 버튼(.snd)과 같게 */
 .home-pill { padding: 3px 10px; border-radius: 999px; background: rgba(244,212,124,.16); color: var(--glow); border: 1px solid rgba(244,212,124,.4); }
 .home-count { color: #c9c1e0; }
-.home-title { margin: 12px 0 2px; font-family: "Gowun Dodum", sans-serif; font-weight: 400; font-size: 30px; line-height: 1.2; letter-spacing: -.01em; }
+.home-headline { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0 4px; }
+.home-title { margin: 0; min-width: 0; font-family: "Gowun Dodum", sans-serif; font-weight: 400; font-size: 24px; line-height: 1.25; letter-spacing: -.01em; }
+.home-counts { margin: 0; flex: none; display: grid; gap: 3px; font-size: 12.5px; line-height: 1.4; color: #c9c1e0; }
+.home-counts span { display: flex; align-items: center; gap: 6px; }
+.home-counts b { margin-left: auto; padding-left: 8px; }
+.home-counts i { width: 7px; height: 7px; border-radius: 50%; background: var(--glow); flex: none; }
+.home-counts i.mate { background: #9db4e8; }
+.home-counts b { color: #fff; font-weight: 500; }
 .sky { display: block; width: 100%; height: auto; margin-top: 6px; overflow: visible; }
 .sky-line { fill: none; stroke: rgba(255,255,255,.22); stroke-width: 1.2; stroke-dasharray: 2 5; stroke-linecap: round; }
 .sky-line.done { stroke: rgba(244,212,124,.75); stroke-dasharray: none; }
@@ -320,3 +327,49 @@
 .wa.kb .stage-buddy, .wa.kb .stage-buddy.noting, .wa.kb .chat-input { animation: none; }
 .wa.kb .stars { display: none; }
 .wa-phone { contain: layout paint; }
+
+/* 가족의 꿈 개수 (홈 제목 아래) */
+
+/* 못 만든 꿈 카드와 안내 화면 */
+.dream-card.failed, .dream-card.held, .dream-card.thin { background: #efe9dc; box-shadow: 0 2px 0 #ddd2bd; }
+.dream-card.failed .mini-book, .dream-card.held .mini-book, .dream-card.thin .mini-book { background: #b9b0a0; opacity: .7; }
+.dream-card.failed .dc-body b, .dream-card.held .dc-body b, .dream-card.thin .dc-body b { color: #6f6656; font-weight: 500; }
+.st.failed { color: #b5623c; font-weight: 500; }
+.wa-notice { background: var(--paper2); padding: 14px 22px calc(22px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; }
+.wa-notice .back-home { margin: 0 0 0 -8px; }
+.notice-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 6px; animation: wa-in .4s ease both; }
+.notice-body h2 { margin: 18px 0 4px; font-family: "Gowun Dodum", sans-serif; font-weight: 400; font-size: 23px; line-height: 1.35; color: var(--ink); word-break: keep-all; }
+.notice-body p { margin: 0; max-width: 290px; font-size: 15px; line-height: 1.7; color: var(--mute); word-break: keep-all; }
+
+/* 장면 그림 */
+.illus.pic { padding: 0; overflow: hidden; aspect-ratio: 3 / 2; }
+.illus.pic img { width: 100%; height: 100%; object-fit: cover; display: block; -webkit-user-drag: none; user-select: none; }
+
+/* 스플래시: 처음부터 밤하늘로 보이고(밝은 바탕에서 떠오르지 않게), 끝날 때는 홈 위에서 서서히 걷힌다 */
+.wa-welcome { animation: none; }
+.wa-welcome.leaving { z-index: 30; pointer-events: none; animation: splash-out .9s ease-in-out forwards; }
+@keyframes splash-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .wa-welcome.leaving { animation-duration: .3s; } }
+
+/* 휴대폰을 가로로 눕혔을 때 (useLandscapePhone) */
+.wa-turn { position: absolute; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: linear-gradient(#1d1a33, #2c2754); color: #f3eefc; font-family: "Gowun Dodum", sans-serif; font-size: 18px; }
+.wa-turn p { margin: 0; }
+.wa-turn svg { color: var(--glow); }
+
+/* 좁은 휴대폰 (폭 360px 미만: iPhone SE 1세대, 접는 폰 바깥 화면 등) */
+.chat-input .skip { min-height: 32px; padding: 4px 12px; }
+.wa-chips.cards { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
+@media (max-width: 359px) {
+  /* 가운데 제목이 수첩 버튼과 겹치지 않게 뒤로 가기 옆에 붙인다 */
+  .chat-title { position: static; transform: none; margin: 0 auto 0 4px; white-space: nowrap; }
+  .dlg-line { font-size: 15.5px; line-height: 1.5; }
+  .wa-chips.cards button { padding: 12px 6px; font-size: 14px; }
+  .wa-night { padding-left: 20px; padding-right: 20px; }
+}
+/* 키보드가 올라온 뒤 남는 높이가 아주 낮을 때 (작은 휴대폰 + 큰 키보드): 조수·병을 접고 질문과 글 칸만 남긴다 */
+@media (max-height: 300px) {
+  .wa.kb .stage { display: none; }
+  .wa.kb .dlg-wrap { margin-top: 12px; flex: 1 1 0; min-height: 0; display: flex; }
+  .wa.kb .dlg { height: auto; flex: 1; min-height: 60px; padding: 16px 14px 8px; }
+  .wa.kb .chat-input { height: 100px; }
+}

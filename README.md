@@ -35,7 +35,7 @@ npm run dev
 
 링크를 열면 스플래시(달이 뜨고 로고가 나타나는 약 3초 애니메이션)가 보인 뒤 저절로 홈으로 넘어간다. 홈은 **지금까지 만든 꿈 목록**이다. 날짜별로 묶어 최근 것부터 보여 주고(꿈마다 상태·같이 만든 조수·What if 답), 위쪽 7칸은 날짜별로 꿈을 만들었는지 보여 준다. 아래에는 늘 **꿈 만들기** 버튼이 있어 하루에 몇 개든 만들 수 있다. 며칠째인지는 시작한 날부터 달력 날짜로 센다.
 
-1. **개인 링크로 들어오기** — 로그인이 없다. 연구자가 가족을 등록하면 아이용·보호자용 링크가 따로 만들어진다 (연구자 대시보드는 나중에 만들고, 지금은 명령으로 등록한다):
+1. **개인 링크로 들어오기** — 로그인이 없다. 연구자가 가족을 등록하면 아이용·보호자용 링크가 따로 만들어진다 (연구자 대시보드 `/?admin`의 "가족 등록" 또는 아래 명령):
 
    ```bash
    node scripts/add-family.mjs --label "가족 01" --child 하린 --age 10 --parent 지현 --child-code k7f2q9 --parent-code p3m8x1
@@ -52,6 +52,10 @@ npm run dev
 현재 한계: 꿈은 실제로 생성하지 않는다(모델 호출 없음). 재료를 보내고 8초쯤 지나면 저장된 임시 꿈(`src/webapp/demoDreams.json`)이 입력과 상관없이 차례로 도착한다. 그림 자리는 비어 있다. 사진은 저장하지 않는다.
 
 저장: 개인 링크로 들어온 사람의 기록(시작일, 꿈마다 조수·재료·악몽·What if 답)은 서버에 저장된다 ([server/study.mjs](server/study.mjs)). Supabase에 `families`·`participants` 표가 있으면 Supabase, 없거나 연결이 안 되면 `server/data/study.json`에 저장한다 (등록 명령과 서버 로그에 어느 쪽인지 나온다). API: `GET /api/study/me`·`PUT /api/study/me/state`(헤더 `x-participant`에 링크 코드).
+
+꿈 생성: 앱이 새 재료를 저장하면 서버가 뒤에서 4모듈 파이프라인과 장면 그림을 돌리고([server/dreamJobs.mjs](server/dreamJobs.mjs)), 다 되면 그 사람의 기록에 써 넣는다. 앱은 기록을 6초(만드는 중)·20초(평소)마다 다시 읽어 도착과 가족의 꿈 개수를 본다. 이름은 모델에 넘기지 않는다. 못 만든 꿈은 세 가지로 보인다: 실패(다시 보내기), 만들지 않음(안전 검토·검증기 BLOCK), 재료 부족. API 키가 없거나 `DEMO_MODE=1`이면 저장된 꿈이 8초 뒤 도착한다 (`npm run dev:demo`, 비용 없음).
+
+연구자 대시보드: `/?admin` ([src/admin/Admin.jsx](src/admin/Admin.jsx)). 가족 등록·고치기·지우기, 링크 복사·다시 발급·끊기, 가족별 7일 진행, 확인할 꿈(만들지 않음·실패·검증 미통과), 꿈 내용과 What if 답, JSON 내보내기. `ADMIN_CODE`로 잠근다 (API는 `/api/admin/*`, 헤더 `x-admin`).
 
 ## 4모듈 파이프라인 (`server/pipeline/`)
 
@@ -77,6 +81,7 @@ server/
   index.mjs        # API (파일럿 /api/dream·/api/judge, 파이프라인 /api/pipeline/*, 로그 /api/events)
   storage.mjs      # 로그·장면 그림 저장 (Supabase가 설정돼 있으면 Supabase, 아니면 server/data/)
   study.mjs        # 참여 가족·개인 링크·꿈 기록 저장
+  dreamJobs.mjs    # 7일 연구 웹앱의 꿈 생성 (뒤에서 파이프라인 + 그림)
   pipeline/        # 4모듈 파이프라인 (index·prompts·developmental·policy, data/에 YAIR·근거 카드·실험실 예시)
   images.mjs       # 장면 그림 생성 (gpt-image-2.6-flare, 1번 그림을 참고 이미지로 주인공 통일)
   imagePrompts.mjs # 그림 화풍(H2)·장면별 색·주인공 고정 프롬프트
@@ -87,6 +92,7 @@ server/
   prompts.mjs      # 되돌리기 판정 프롬프트 (+ 이전 Futures Wheel 생성 프롬프트, eval baseline용)
   demo.mjs         # 오프라인 데모 콘텐츠/판정기
 src/
+  admin/           # 연구자 대시보드 (?admin)
   webapp/          # 꿈 웹앱 (대본·조수 script.js, 날짜·데모 store.js, 서버 저장 studyApi.js, 효과음·배경음 sound.js, 질문 그림 QuestionArt.jsx)
   lab/             # 파이프라인 실험실
   dev/             # 개발용 미리보기 (?book)

@@ -1,25 +1,31 @@
 // 참여자 개인 링크(/?c=코드)로 들어온 사람의 기록을 서버와 주고받는다.
-// 코드는 이 기기에 기억해 두고, 주소창에서는 지운다 (화면 캡처·공유로 새지 않게).
+// 코드는 주소에 그대로 둔다: 즐겨찾기나 홈 화면에 추가해도 그 사람의 링크가 저장되고,
+// 한 기기를 가족이 같이 써도 각자 자기 링크(즐겨찾기)로 들어오면 자기 화면이 열린다.
+// 주소에 코드가 없이 열렸을 때만 이 기기에 기억해 둔 마지막 코드를 쓰고, 그 코드를 주소에 다시 적어 둔다.
 const KEY = "nightmaire_participant";
 
 export function takeCode() {
   const url = new URL(location.href);
-  const fromUrl = url.searchParams.get("c");
+  const fromUrl = (url.searchParams.get("c") || "").trim().toLowerCase();
   if (fromUrl) {
     try {
-      localStorage.setItem(KEY, fromUrl.trim().toLowerCase());
+      localStorage.setItem(KEY, fromUrl);
     } catch {
       /* 저장 불가 환경 */
     }
-    url.searchParams.delete("c");
-    history.replaceState(null, "", url.pathname + (url.search || "") + url.hash);
-    return fromUrl.trim().toLowerCase();
+    return fromUrl;
   }
+  let saved = "";
   try {
-    return localStorage.getItem(KEY) || "";
+    saved = localStorage.getItem(KEY) || "";
   } catch {
-    return "";
+    /* */
   }
+  if (saved) {
+    url.searchParams.set("c", saved);
+    history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }
+  return saved;
 }
 
 export function forgetCode() {
@@ -59,4 +65,11 @@ export function saveSoon(code, state, onStatus) {
       onStatus?.("error");
     }
   }, 600);
+}
+
+// 도착하지 못한 꿈을 다시 보낸다 → 새 기록(fetchMe와 같은 모양)
+export async function retryDream(code, id) {
+  const res = await fetch(`/api/study/me/dreams/${encodeURIComponent(id)}/retry`, { method: "POST", headers: { "x-participant": code } });
+  if (!res.ok) throw new Error(`서버 응답 ${res.status}`);
+  return res.json();
 }

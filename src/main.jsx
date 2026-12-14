@@ -1,16 +1,15 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
-import App from "./App.jsx";
-import BookPreview from "./dev/BookPreview.jsx";
-import PipelineLab from "./lab/PipelineLab.jsx";
-import WebApp from "./webapp/WebApp.jsx";
-import "./styles.css";
 
-// 기본 화면은 꿈 책장 웹앱(참여자는 /?c=코드 개인 링크로 들어온다). 파일럿(v2)은 ?pilot, 실험실은 ?lab, 그림책 미리보기는 ?book(개발 모드).
+// 연구자 대시보드(?admin)와 나머지 화면은 스타일이 서로 섞이지 않게 따로 불러온다.
+// 대시보드는 Tailwind + shadcn/ui, 나머지는 styles.css를 쓴다.
 const q = new URLSearchParams(location.search);
+const screen = q.has("admin") ? import("./admin/Admin.jsx") : import("./Routes.jsx");
 
-createRoot(document.getElementById("root")).render(
-  <React.StrictMode>
-    {import.meta.env.DEV && q.has("book") ? <BookPreview /> : q.has("lab") ? <PipelineLab /> : q.has("pilot") ? <App /> : <WebApp />}
-  </React.StrictMode>,
-);
+screen.then(({ default: Screen }) => {
+  createRoot(document.getElementById("root")).render(
+    <React.StrictMode>
+      <Screen q={q} />
+    </React.StrictMode>,
+  );
+});

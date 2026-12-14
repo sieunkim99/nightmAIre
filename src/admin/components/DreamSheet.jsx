@@ -1,0 +1,135 @@
+import { Fragment, useEffect, useState } from "react";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/admin/ui/accordion";
+import { Badge } from "@/admin/ui/badge";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/admin/ui/sheet";
+import { api } from "@/admin/api";
+import { Q, RESULT, ROLE, STATUS, fmtTime, needsLook } from "@/admin/labels";
+import { ASSISTANTS } from "@/webapp/script.js";
+import { StatusBadge } from "./StatusBadge";
+
+function Section({ title, children }) {
+  return (
+    <section className="grid gap-2">
+      <h4 className="text-label2 font-medium text-muted-foreground">{title}</h4>
+      {children}
+    </section>
+  );
+}
+
+// 질문-답 표. rows: [이름, 값][]
+function Defs({ rows, className = "text-body2" }) {
+  return (
+    <dl className={`grid grid-cols-[6.5rem_1fr] gap-x-3 gap-y-1 ${className}`}>
+      {rows.map(([k, v], i) => (
+        <Fragment key={i}>
+          <dt className="text-label2 leading-6 text-muted-foreground">{k}</dt>
+          <dd className="whitespace-pre-wrap">{v}</dd>
+        </Fragment>
+      ))}
+    </dl>
+  );
+}
+
+function Dream({ d, imgs }) {
+  const buddy = ASSISTANTS.find((a) => a.id === d.assistant);
+  const g = d.gen || {};
+  const meta = [
+    `${fmtTime(d.sentAt)} 보냄`,
+    buddy && `조수 ${buddy.name}`,
+    d.photo && "사진 붙임(저장 안 함)",
+    g.ms && `${Math.round(g.ms / 1000)}초`,
+    g.usage && `토큰 ${(g.usage.input + g.usage.output).toLocaleString()}`,
+    g.images?.of && `그림 ${g.images.drawn}/${g.images.of}`,
+    d.temp && "데모 꿈",
+  ].filter(Boolean);
+  const materials = [
+    ...Object.entries(d.input || {}).filter(([k]) => k !== "role").map(([k, v]) => [Q[k] || k, String(v)]),
+    ...(d.ingredients?.secret ? [["데려갈 물건", d.ingredients.secret]] : []),
+    ["으스스함", d.ingredients?.spooky === "spooky" ? "꽤 으스스하게" : "조금만"],
+  ];
+  return (
+    <AccordionItem value={d.id} className="rounded-lg border last:border-b">
+      <AccordionTrigger className="items-center px-4 py-3 hover:no-underline">
+        <span className="flex flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="flex-1 font-semibold">{d.nightmare?.title || "(악몽 없음)"}</span>
+          {g.result && RESULT[g.result] && <StatusBadge map={RESULT} k={g.result} />}
+          <StatusBadge map={STATUS} k={d.status} />
+          <span className="text-xs font-normal text-muted-foreground tabular-nums">{d.day}일째</span>
+        </span>
+      </AccordionTrigger>
+      <AccordionContent className="grid gap-5 border-t px-4 pt-4">
+        <p className="text-xs text-muted-foreground">{meta.join(" · ")}</p>
+        {g.error && <p className="text-label2 text-destructive">오류: {g.error}</p>}
+
+        <Section title="재료 (참여자의 답)"><Defs rows={materials} /></Section>
+
+        {g.validation?.failures?.length > 0 && (
+          <Section title={`검증기 지적 (${g.validation.decision})`}>
+            <Defs className="text-sm" rows={g.validation.failures.map((x) => [x.criterion, `${x.problem}${x.location ? ` (${x.location})` : ""}`])} />
+          </Section>
+        )}
+        {g.risks?.length > 0 && (
+          <Section title="매핑된 위험">
+            <div className="flex flex-wrap gap-1.5">
+              {g.risks.map((r) => <Badge key={r.id} variant={r.safeguard ? "destructive" : "outline"} className="font-mono tracking-normal">{r.id}</Badge>)}
+            </div>
+          </Section>
+        )}
+
+        {d.nightmare && (
+          <Section title="악몽">
+            <p className="text-body2"><span className="font-semibold">규칙</span> {d.nightmare.rule}</p>
+            <ol className="grid divide-y">
+              {d.nightmare.scenes.map((s, i) => (
+                <li key={i} className="grid gap-2 py-3 first:pt-1">
+                  {imgs?.[i] && <img src={imgs[i]} alt="" loading="lazy" className="w-full max-w-sm rounded-md border" />}
+                  <span className="text-label2 text-muted-foreground">{i + 1} · {s.beat}</span>
+                  <p className="text-base whitespace-pre-wrap">{s.text}</p>
+                </li>
+              ))}
+            </ol>
+            {d.nightmare.turningPoint && (
+              <p className="text-body2 text-muted-foreground">되감기 지점 ({(d.nightmare.turningPoint.scene ?? 0) + 1}장면): {d.nightmare.turningPoint.moment}</p>
+            )}
+          </Section>
+        )}
+
+        <Section title="What if 카드">
+          {d.whatIf ? (
+            <Defs rows={[["위험하다고 느낌", d.whatIf.danger], ["이유", d.whatIf.why || "(안 씀)"], ["현실이 될까", d.whatIf.real], ["이유", d.whatIf.realWhy || "(안 씀)"], ["쓴 때", fmtTime(d.whatIf.at)]]} />
+          ) : (
+            <p className="text-sm text-muted-foreground">아직 쓰지 않았어요.</p>
+          )}
+        </Section>
+      </AccordionContent>
+    </AccordionItem>
+  );
+}
+
+// 옆 패널: 한 사람의 꿈 전부 (재료 답, 악몽, 검증 결과, What if 답)
+export function DreamSheet({ person: p, code, onClose }) {
+  const dreams = [...(p.state?.dreams || [])].reverse();
+  const [imgs, setImgs] = useState({});
+  const hasPics = dreams.some((d) => d.nightmare?.scenes?.some((s) => s.imgKey));
+  useEffect(() => {
+    if (!hasPics) return;
+    api(`/participants/${p.id}/images`, { code }).then(setImgs).catch(() => {});
+  }, [p.id, hasPics, code]);
+
+  return (
+    <Sheet open onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="w-full gap-0 sm:max-w-2xl">
+        <SheetHeader className="border-b">
+          <SheetTitle className="text-heading2">{p.name}의 꿈</SheetTitle>
+          <SheetDescription>{p.family.label} · {ROLE[p.role]}{p.age ? ` · ${p.age}세` : ""} · 꿈 {dreams.filter((d) => d.nightmare).length}개</SheetDescription>
+        </SheetHeader>
+        <div className="flex-1 overflow-y-auto p-4">
+          {!dreams.length && <p className="text-muted-foreground">아직 보낸 재료가 없어요.</p>}
+          <Accordion type="multiple" defaultValue={dreams.filter(needsLook).map((d) => d.id)} className="grid gap-3">
+            {dreams.map((d) => <Dream key={d.id} d={d} imgs={imgs[d.id]} />)}
+          </Accordion>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}

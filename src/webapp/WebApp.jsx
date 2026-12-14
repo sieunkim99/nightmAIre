@@ -1,18 +1,20 @@
 // nightmAIre 웹앱 (기본 화면 /) — 7일 가정 연구용 참여자 화면, 모바일 우선.
 // 홈(지금까지 만든 꿈 목록) → 꿈 만들기 → 이번 꿈의 조수 고르기 → 대화로 재료 모으기(하루 한 번 이상) → 악몽이 동화책으로 도착 → 읽고 What if 카드.
-// 지금은 프로토타입: 대화는 정해진 대본, 악몽은 평가에서 저장한 결과를 "데모 도착"으로 보여준다 (API 비용 없음).
+// 대화는 정해진 대본. 재료를 보내면 서버가 뒤에서 악몽을 만들고(server/dreamJobs.mjs), 앱은 기록을 주기적으로 다시 읽어 도착을 알아챈다.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ASSISTANTS, SCRIPT, voice } from "./script.js";
-import { demoDreamFor, studyDay, DAYS, SPINES } from "./store.js";
-import { takeCode, forgetCode, fetchMe, saveSoon } from "./studyApi.js";
+import { studyDay, DAYS, SPINES, mergeDreams, isDream } from "./store.js";
+import { takeCode, forgetCode, fetchMe, saveSoon, retryDream } from "./studyApi.js";
 import { sfx, ambient, unlock, isMuted, setMuted, onMuted } from "./sound.js";
 import QuestionArt from "./QuestionArt.jsx";
 import "./webapp.css";
 
 // 들어오는 길은 하나: 연구팀이 준 개인 링크(/?c=코드). 기록은 서버에 저장된다. 링크 없이 열면 안내만 보인다.
 const SPLASH_MS = 3000; // 앱을 열 때마다 보이는 첫 화면(스플래시)의 최소 시간
-// 임시: 실제 생성(모델 호출) 대신, 재료를 보내고 이만큼 지나면 저장된 꿈(demoDreams.json)이 도착한다. 토큰을 쓰지 않는다.
-const TEMP_DREAM_MS = 8000;
+// 서버 기록을 다시 읽는 간격: 만드는 중인 꿈이 있으면 자주, 없으면 가끔 (가족의 꿈 개수 갱신용)
+const POLL_BREWING_MS = 6000;
+const POLL_IDLE_MS = 20000;
+const SPLASH_OUT_MS = 900; // 스플래시가 홈 위에서 서서히 걷히는 시간 (webapp.css의 splash-out과 같게)
 const FLIP_MS = 720; // 책장 한 장 넘기는 시간 (webapp.css의 leaf-next / leaf-prev와 같게)
 
 // 휴대폰 키보드: 보이는 영역(visualViewport)만큼만 화면 높이를 잡고(--app-h), 많이 줄었으면 .kb를 붙여 무대를 작게 만든다.
@@ -36,16 +38,18 @@ function useKeyboardViewport() {
     const editing = () => /^(TEXTAREA|INPUT)$/.test(document.activeElement?.tagName || "") && document.activeElement.type !== "file";
     const apply = (h) => {
       h = Math.round(h);
-      if (h === shown) return;
-      shown = h;
-      root.style.setProperty("--app-h", `${h}px`);
-      setKb(h < full - 120);
+      if (h !== shown) {
+        shown = h;
+        root.style.setProperty("--app-h", `${h}px`);
+      }
+      setKb(h < full - 120); // 높이가 같아도 다시 본다 (기준 높이 full이 바뀌었을 수 있다)
     };
     // 크기 변화가 멈춘 뒤 한 번만 실제 값으로 맞춘다
     const measure = () => {
       clearTimeout(settle);
       settle = setTimeout(() => {
-        if (!editing() || vv.height > full) full = Math.max(full, vv.height);
+        // 글을 쓰는 중이 아니면 지금 높이가 곧 기준이다 (화면 돌리기, 접는 폰, 창 나누기로 줄어든 것을 키보드로 착각하지 않게)
+        if (!editing() || vv.height > full) full = vv.height;
         if (editing() && full - vv.height > 120) {
           kbH = Math.round(full - vv.height);
           try { localStorage.setItem(KB_KEY, String(kbH)); } catch { /* */ }
@@ -89,10 +93,12 @@ function useKeyboardViewport() {
 
 export default function WebApp() {
   const kb = useKeyboardViewport();
+  const land = useLandscapePhone();
   const [code] = useState(() => takeCode());
   const [mode, setMode] = useState(() => (code ? "loading" : "gate"));
   const [me, setMe] = useState(null);
   const [tries, setTries] = useState(0);
+  const [veil, setVeil] = useState(false); // 스플래시가 걷히는 중: 홈을 밑에 깔아 두고 그 위에서 스플래시를 서서히 지운다
 
   useEffect(() => {
     if (!code) return;
@@ -109,6 +115,8 @@ export default function WebApp() {
         }
         setMe(m);
         setMode("study");
+        setVeil(true);
+        setTimeout(() => alive && setVeil(false), SPLASH_OUT_MS);
       })
       .catch(() => alive && setMode("offline"));
     return () => {
@@ -122,10 +130,13 @@ export default function WebApp() {
       <Studio
         profile={{ role: me.role, name: me.name, band: me.band }}
         initial={{ ...me.state, role: me.role, band: me.band }}
+        mates={me.family?.mates || []}
+        sync={() => fetchMe(code)}
+        retry={(id) => retryDream(code, id)}
         persist={(s, onStatus) => saveSoon(code, { welcomed: s.welcomed, startedAt: s.startedAt, dayShift: s.dayShift, dreams: s.dreams }, onStatus)}
       />
     );
-  else if (mode === "loading") body = <Splash />;
+  else if (mode === "loading") body = null; // 스플래시는 아래에서 따로 그린다 (걷히는 동안에도 같은 화면이 이어지게)
   else body = <Gate mode={mode} onRetry={() => setTries((t) => t + 1)} />;
 
   return (
@@ -140,13 +151,45 @@ export default function WebApp() {
     >
       <div className="wa-phone">
         {body}
+        {(mode === "loading" || veil) && <Splash leaving={veil} />}
         <SoundButton />
       </div>
+      {land && (
+        <div className="wa-turn" role="alert">
+          <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="22" y="10" width="20" height="36" rx="4" />
+            <path d="M10 44a24 24 0 0 0 20 12M30 56l-5-5M30 56l-6 3" />
+          </svg>
+          <p>화면을 세로로 돌려 주세요</p>
+        </div>
+      )}
     </div>
   );
 }
 
 // 뒤로 가기: 글자 없이 화살표만 (내 꿈 목록으로 돌아간다)
+// 휴대폰을 가로로 눕혔는지. 이 앱은 세로 화면용이라 가로에서는 "세로로 돌려 주세요"만 보여 준다.
+// 화면 방향(screen.orientation)으로 판단한다: 창 크기로 보면 키보드가 올라와 낮아진 세로 화면을 가로로 착각한다. 태블릿은 가로여도 높이가 충분해 그대로 쓴다.
+function useLandscapePhone() {
+  const read = () => {
+    if (!window.matchMedia?.("(pointer: coarse)").matches) return false;
+    const type = screen.orientation?.type;
+    const land = type ? type.startsWith("landscape") : Math.abs(Number(window.orientation)) === 90;
+    return land && Math.min(screen.width, screen.height) < 600;
+  };
+  const [land, setLand] = useState(read);
+  useEffect(() => {
+    const on = () => setLand(read());
+    screen.orientation?.addEventListener?.("change", on);
+    window.addEventListener("orientationchange", on);
+    return () => {
+      screen.orientation?.removeEventListener?.("change", on);
+      window.removeEventListener("orientationchange", on);
+    };
+  }, []);
+  return land;
+}
+
 function BackButton({ className = "", onClick }) {
   return (
     <button className={`back ${className}`} aria-label="내 꿈 목록으로 돌아가기" onClick={onClick}>
@@ -176,14 +219,14 @@ function SoundButton() {
 // 불러오기가 오래 걸릴 때만 "불러오는 중" 글자가 나온다.
 const TWINKLES = [[12, 14, 0], [78, 9, 1.1], [30, 26, 2.3], [88, 30, 0.6], [56, 12, 1.7], [18, 44, 2.9], [70, 48, 0.3], [44, 36, 2.0], [92, 58, 1.4], [8, 66, 0.9]];
 
-function Splash() {
+function Splash({ leaving = false }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => setSlow(true), SPLASH_MS + 1500);
     return () => clearTimeout(t);
   }, []);
   return (
-    <div className="wa-screen wa-night center wa-welcome" role="status" aria-label="nightmAIre 여는 중">
+    <div className={`wa-screen wa-night center wa-welcome ${leaving ? "leaving" : ""}`} role="status" aria-label="nightmAIre 여는 중" aria-hidden={leaving || undefined}>
       <div className="stars" />
       {TWINKLES.map(([x, y, d], k) => <i key={k} className="tw" style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${d}s` }} />)}
       <i className="shoot" />
@@ -226,12 +269,13 @@ function Gate({ mode, onRetry }) {
 
 // profile: { role, name, band } — 개인 링크로 들어온 참여자
 // 흐름: 홈(지금까지 만든 꿈 목록) → 꿈 만들기 → 이번 꿈의 조수 고르기 → 대화 → 홈
-function Studio({ profile, initial, persist }) {
+function Studio({ profile, initial, mates: mates0, sync, retry, persist }) {
   const [st, setSt] = useState(initial);
   const [saveStatus, setSaveStatus] = useState("");
   const [screen, setScreen] = useState("home");
   const [openId, setOpenId] = useState(null);
   const [buddyId, setBuddyId] = useState(null); // 이번 꿈을 같이 만드는 조수
+  const [mates, setMates] = useState(mates0); // 같은 가족의 다른 사람이 만든 꿈 개수
   const update = (patch) =>
     setSt((s) => {
       const next = { ...(s || {}), ...(typeof patch === "function" ? patch(s || {}) : patch) };
@@ -248,25 +292,31 @@ function Studio({ profile, initial, persist }) {
   const setDream = (id, patch) => update((s) => ({ dreams: s.dreams.map((d) => (d.id === id ? { ...d, ...patch } : d)) }));
   const begin = () => update((s) => ({ welcomed: true, startedAt: s.startedAt || Date.now(), dreams: s.dreams || [], dayShift: s.dayShift || 0 }));
 
-  // 임시 꿈 도착: '만드는 중'인 꿈은 보낸 지 TEMP_DREAM_MS가 지나면 저장된 꿈으로 도착한다 (temp: true 표시).
-  // 실제 생성을 연결하면 이 부분을 서버 호출로 바꾼다.
-  const brewingKey = dreams.filter((d) => d.status === "brewing").map((d) => d.id).join(",");
+  const dreamsRef = useRef(dreams);
+  dreamsRef.current = dreams;
+  // 서버 기록을 받아 화면에 합친다 (저장은 하지 않는다: 서버가 이미 가진 내용이다). 새로 도착한 꿈이 있으면 소리를 낸다.
+  const absorb = (m) => {
+    if (!m) return;
+    setMates(m.family?.mates || []);
+    const before = dreamsRef.current;
+    const server = m.state?.dreams || [];
+    if (server.some((d) => d.status === "arrived" && before.find((x) => x.id === d.id)?.status === "brewing")) sfx("ding");
+    setSt((s) => ({ ...s, dreams: mergeDreams(s?.dreams || [], server) }));
+  };
+  // 주기적으로 다시 읽는다: 꿈 도착, 가족의 꿈 개수. 화면이 가려져 있으면 쉰다. 재료를 모으는 동안에는 읽지 않는다.
+  const brewing = dreams.some((d) => d.status === "brewing");
   useEffect(() => {
-    if (!brewingKey) return;
-    const timers = dreams
-      .map((d, k) => ({ d, k }))
-      .filter(({ d }) => d.status === "brewing")
-      .map(({ d, k }) =>
-        setTimeout(
-          () => {
-            setDream(d.id, { status: "arrived", temp: true, nightmare: demoDreamFor(role, k) });
-            sfx("ding");
-          },
-          Math.max(0, (d.sentAt || 0) + TEMP_DREAM_MS - Date.now()),
-        ),
-      );
-    return () => timers.forEach(clearTimeout);
-  }, [brewingKey]);
+    if (screen === "chat" || screen === "pick") return;
+    let alive = true;
+    const tick = () => document.visibilityState === "visible" && sync().then((m) => alive && absorb(m)).catch(() => {});
+    const id = setInterval(tick, brewing ? POLL_BREWING_MS : POLL_IDLE_MS);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      alive = false;
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [brewing, screen]);
 
   // 처음 들어온 날이 1일째가 된다
   useEffect(() => {
@@ -320,9 +370,26 @@ function Studio({ profile, initial, persist }) {
         onWhatIf={(whatIf) => setDream(openId, { whatIf, status: "shelved" })}
       />
     );
+  } else if (screen === "notice" && dreams.some((d) => d.id === openId)) {
+    const d = dreams.find((x) => x.id === openId);
+    body = (
+      <Notice
+        role={role}
+        assistant={buddyOf(d.assistant) || ASSISTANTS[0]}
+        entry={d}
+        onClose={() => setScreen("home")}
+        onNew={() => setScreen("pick")}
+        onRetry={() => {
+          setSt((s) => ({ ...s, dreams: s.dreams.map((x) => (x.id === d.id ? { ...x, status: "brewing", sentAt: Date.now() } : x)) }));
+          setScreen("home");
+          retry(d.id).then(absorb).catch(() => sync().then(absorb).catch(() => {}));
+        }}
+      />
+    );
   } else
     body = (
       <Home
+        mates={mates}
         role={role}
         name={name}
         dreams={dreams}
@@ -331,7 +398,7 @@ function Studio({ profile, initial, persist }) {
         onMake={() => setScreen("pick")}
         onOpen={(id) => {
           setOpenId(id);
-          setScreen("read");
+          setScreen(dreams.find((d) => d.id === id)?.nightmare ? "read" : "notice");
         }}
       />
     );
@@ -426,9 +493,20 @@ function Pick({ role, first, initial, onBack, onDone }) {
    날짜별로 묶어 최근 것부터 보여 주고, 아래에 늘 '꿈 만들기' 버튼이 있다 (하루 한 권 이상, 몇 권이든).
    위쪽 7칸은 날짜별로 꿈을 만들었는지 보여 준다. */
 const STATUS = {
-  brewing: ["만드는 중", "꿈 공장에서 만들고 있어요"],
+  brewing: ["만드는 중", "5분쯤 걸려요"],
+  failed: ["도착하지 못함", "눌러서 다시 보내기"],
+  held: ["만들지 않은 꿈", ""],
+  thin: ["재료가 모자람", ""],
   arrived: ["새 꿈 도착", "눌러서 읽어 보세요"],
   shelved: ["읽음", ""],
+};
+
+// 악몽이 없는 꿈의 카드 제목 [아이, 보호자]
+const NO_TITLE = {
+  brewing: ["꿈을 만드는 중", "꿈을 만드는 중이에요"],
+  failed: ["꿈이 도착하지 못했어", "꿈이 도착하지 못했어요"],
+  held: ["꿈으로 만들지 않은 이야기", "꿈으로 만들지 않은 이야기"],
+  thin: ["꿈이 만들어지지 않았어", "꿈이 만들어지지 않았어요"],
 };
 
 // 일주일을 별자리처럼 보여 준다: 하루가 별 하나, 꿈을 만든 날은 밝은 별(숫자는 만든 꿈 수), 오늘은 고리가 반짝인다.
@@ -458,15 +536,16 @@ function WeekSky({ dreams, today, over }) {
   );
 }
 
-function Home({ role, name, dreams, day, saveStatus, onMake, onOpen }) {
+function Home({ role, name, dreams, mates = [], day, saveStatus, onMake, onOpen }) {
   const p = role === "parent";
   const over = day > DAYS;
   const today = Math.min(day, DAYS);
-  const todayCount = dreams.filter((d) => d.day === today).length;
+  const made = dreams.filter(isDream); // 못 만든 꿈은 개수에 세지 않는다
+  const todayCount = made.filter((d) => d.day === today).length;
   const days = [...new Set(dreams.map((d) => d.day))].sort((a, b) => b - a);
 
   let hint;
-  if (over) hint = p ? "일주일 동안 함께해 주셔서 고맙습니다." : dreams.length > 1 ? `일주일 동안 꿈을 ${dreams.length}개나 만들었어!` : "일주일 동안 함께해 줘서 고마워!";
+  if (over) hint = p ? "일주일 동안 함께해 주셔서 고맙습니다." : made.length > 1 ? `일주일 동안 꿈을 ${made.length}개나 만들었어!` : "일주일 동안 함께해 줘서 고마워!";
   else if (!todayCount) hint = p ? "오늘의 꿈을 아직 만들지 않았어요." : "오늘 꿈을 아직 안 만들었어.";
   else hint = p ? "다른 이야기가 떠오르면 하나 더 만들 수 있어요." : "다른 이야기가 있으면 하나 더 만들자!";
 
@@ -475,11 +554,19 @@ function Home({ role, name, dreams, day, saveStatus, onMake, onOpen }) {
       <header className="home-top">
         <div className="home-meta">
           <span className="home-pill">{over ? "7일 완료" : `7일 중 ${today}일째`}</span>
-          <span className="home-count">꿈 {dreams.length}개</span>
           {saveStatus === "error" && <span className="save-err">저장 안 됨, 인터넷 확인</span>}
         </div>
-        <h1 className="home-title">{p ? `${name} 님의` : `${name}의`} 꿈</h1>
-        <WeekSky dreams={dreams} today={today} over={over} />
+        {/* 제목은 왼쪽, 꿈 개수는 오른쪽에 위아래로: 위가 나, 아래가 가족 (가족은 개수만 보이고 내용은 안 보인다). 점 색은 별자리(내 꿈 = 금색)와 맞춘다 */}
+        <div className="home-headline">
+          <h1 className="home-title">{p ? `${name} 님의` : `${name}의`} 꿈</h1>
+          <p className="home-counts">
+            <span><i />내 꿈 <b>{made.length}개</b></span>
+            {mates.map((m, k) => (
+              <span key={k}><i className="mate" />{m.role === "parent" ? `${m.name} (${m.relation || "보호자"})` : m.name} <b>{m.dreams}개</b></span>
+            ))}
+          </p>
+        </div>
+        <WeekSky dreams={made} today={today} over={over} />
       </header>
 
       <div className="home-list">
@@ -506,7 +593,7 @@ function Home({ role, name, dreams, day, saveStatus, onMake, onOpen }) {
                   <Tag key={x.id} className={`dream-card ${x.status}`} style={{ "--spine": SPINES[i % SPINES.length] }} onClick={clickable ? () => onOpen(x.id) : undefined}>
                     <span className="mini-book">{x.status === "brewing" ? <span className="zz">z</span> : null}</span>
                     <span className="dc-body">
-                      <b>{x.nightmare?.title || (p ? "꿈을 만드는 중이에요" : "꿈을 만드는 중")}</b>
+                      <b>{x.nightmare?.title || NO_TITLE[x.status]?.[p ? 1 : 0] || ""}</b>
                       <small>
                         <em className={`st ${x.status}`}>{label}</em>
                         {x.status === "shelved" && x.whatIf ? ` · 위험하다고 느낌: ${x.whatIf.danger}` : sub ? ` · ${sub}` : ""}
@@ -740,6 +827,46 @@ function Chat({ role, assistant, day, nth, onCancel, onDone }) {
 }
 
 /* ── 악몽 동화책 ────────────────────────────────────── */
+// 꿈이 도착하지 못했을 때 보는 화면. 이유는 세 갈래로만 알린다: 다시 보낼 수 있음(failed) · 만들지 않음(held) · 재료가 모자람(thin).
+// held는 안전 검토에 걸린 경우를 포함한다. 무엇이 걸렸는지는 말하지 않고, 참여자 탓이 아니라는 것과 연구팀이 본다는 것만 알린다.
+const NOTICE = {
+  failed: {
+    child: ["꿈이 오다가 길을 잃었어", "꿈 공장에서 꿈을 만들다가 멈췄어. 네가 보낸 재료는 그대로 있으니까 다시 보내 볼 수 있어."],
+    parent: ["꿈이 도착하지 못했어요", "꿈을 만드는 중에 문제가 생겼어요. 보내신 재료는 그대로 있으니 다시 보내 볼 수 있어요."],
+  },
+  limit: {
+    child: ["오늘은 꿈 공장이 문을 닫았어", "오늘 만들 수 있는 꿈을 다 만들었어. 내일 다시 보내 줘."],
+    parent: ["오늘은 더 만들 수 없어요", "하루에 만들 수 있는 꿈을 모두 만들었어요. 내일 다시 보내 주세요."],
+  },
+  held: {
+    child: ["이 이야기는 꿈으로 만들지 않았어", "네가 잘못한 건 아니야. 꿈 공장이 꿈으로 바꾸지 않기로 한 이야기야. 연구 선생님이 한 번 살펴볼 거야. 다른 이야기로는 언제든 새 꿈을 만들 수 있어."],
+    parent: ["이 이야기는 꿈으로 만들지 않았어요", "잘못하신 것은 없어요. 꿈으로 바꾸지 않기로 한 이야기예요. 연구팀이 내용을 살펴볼 거예요. 다른 이야기로는 언제든 새 꿈을 만들 수 있어요."],
+  },
+  thin: {
+    child: ["이번 재료로는 꿈이 만들어지지 않았어", "AI를 쓴 이야기를 조금 더 자세히 들려주면 꿈으로 만들 수 있어. 새로 만들어 볼래?"],
+    parent: ["이번 재료로는 꿈이 만들어지지 않았어요", "아이가 AI를 쓰는 상황을 조금 더 자세히 적어 주시면 꿈으로 만들 수 있어요."],
+  },
+};
+function Notice({ role, assistant, entry, onClose, onRetry, onNew }) {
+  const kind = entry.status === "failed" ? (entry.why === "limit" ? "limit" : "failed") : entry.status === "thin" ? "thin" : "held";
+  const [title, text] = NOTICE[kind][role === "parent" ? "parent" : "child"];
+  return (
+    <div className="wa-screen wa-notice">
+      <BackButton className="back-home" onClick={onClose} />
+      <div className="notice-body">
+        <Buddy id={assistant.id} size={96} sleepy />
+        <h2>{title}</h2>
+        <p>{text}</p>
+      </div>
+      <div className="notice-bottom">
+        {kind === "failed" && <button className="wa-btn glow full" onClick={onRetry}>다시 보내기</button>}
+        {(kind === "held" || kind === "thin") && <button className="wa-btn glow full" onClick={onNew}>새 꿈 만들기</button>}
+        {kind === "limit" && <button className="wa-btn full" onClick={onClose}>알겠어요</button>}
+      </div>
+    </div>
+  );
+}
+
 const BEAT_KO = { familiar: "익숙한 하루", rule: "꿈의 규칙", distortion: "이상한 일", consequence: "그러자", climax: "그리고" };
 
 function Book({ role, assistant, entry, spine, onClose, onWhatIf }) {
@@ -778,10 +905,14 @@ function Book({ role, assistant, entry, spine, onClose, onWhatIf }) {
         )}
         {typeof page === "number" && (
           <div className="scene">
-            <div className="illus">
-              <span>그림 자리</span>
-              <p>{n.scenes[page].image}</p>
-            </div>
+            {n.scenes[page].img ? (
+              <div className="illus pic"><img src={n.scenes[page].img} alt={n.scenes[page].image || ""} draggable={false} /></div>
+            ) : (
+              <div className="illus">
+                <span>그림 자리</span>
+                <p>{n.scenes[page].image}</p>
+              </div>
+            )}
             <div className="beat">{page + 1} · {BEAT_KO[n.scenes[page].beat] || ""}</div>
             <p className="scene-text">{n.scenes[page].text}</p>
             {tp?.scene === page && (
