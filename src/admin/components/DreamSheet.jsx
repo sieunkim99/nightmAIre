@@ -7,6 +7,8 @@ import { Q, RESULT, ROLE, STATUS, fmtTime, needsLook } from "@/admin/labels";
 import { ASSISTANTS } from "@/webapp/script.js";
 import { StatusBadge } from "./StatusBadge";
 
+const ORDER = Object.keys(Q);
+
 function Section({ title, children }) {
   return (
     <section className="grid gap-2">
@@ -43,7 +45,11 @@ function Dream({ d, imgs }) {
     d.temp && "데모 꿈",
   ].filter(Boolean);
   const materials = [
-    ...Object.entries(d.input || {}).filter(([k]) => k !== "role").map(([k, v]) => [Q[k] || k, String(v)]),
+    // 질문한 순서대로 (저장소는 열쇠 순서를 지켜 주지 않는다). 모르는 열쇠는 뒤에.
+    ...Object.entries(d.input || {})
+      .filter(([k]) => k !== "role")
+      .sort(([a], [b]) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99))
+      .map(([k, v]) => [Q[k] || k, String(v)]),
     ...(d.ingredients?.secret ? [["데려갈 물건", d.ingredients.secret]] : []),
     ["으스스함", d.ingredients?.spooky === "spooky" ? "꽤 으스스하게" : "조금만"],
   ];
@@ -65,7 +71,14 @@ function Dream({ d, imgs }) {
 
         {g.validation?.failures?.length > 0 && (
           <Section title={`검증기 지적 (${g.validation.decision})`}>
-            <Defs className="text-sm" rows={g.validation.failures.map((x) => [x.criterion, `${x.problem}${x.location ? ` (${x.location})` : ""}`])} />
+            <ul className="grid gap-3 text-sm">
+              {g.validation.failures.map((x, i) => (
+                <li key={i}>
+                  <p className="font-medium">{x.criterion}{x.location && <span className="ml-2 font-mono text-xs font-normal tracking-normal text-muted-foreground">{x.location}</span>}</p>
+                  <p className="mt-0.5 text-muted-foreground">{x.problem}</p>
+                </li>
+              ))}
+            </ul>
           </Section>
         )}
         {g.risks?.length > 0 && (

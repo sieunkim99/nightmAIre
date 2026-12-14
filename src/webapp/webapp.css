@@ -290,14 +290,23 @@
 .wa-book .wa-btn:not(.glow):not(.ghost) { background: var(--spine); }
 .back-read { color: var(--ink); margin-top: 8px; }
 
-.whatif { display: flex; flex-direction: column; gap: 12px; }
-.whatif-card { background: #fff; border-radius: 16px; padding: 16px; box-shadow: 0 2px 0 #e7dcc6; }
-.whatif-h { font-family: "Gaegu", cursive; font-size: 22px; color: var(--spine); }
-.whatif .q { font-size: 15px; margin: 12px 0 6px; }
-.whatif .seg { display: flex; gap: 6px; flex-wrap: wrap; }
-.whatif .seg button { border: 1.5px solid #ddd2bd; background: #fff; border-radius: 999px; padding: 5px 13px; font-size: 13.5px; color: var(--ink); }
+/* What if 카드: 종이 위에 바로 쓴다(상자 속 상자 없음). 조수가 묻고 → 질문 둘 → 맨 아래 단추 */
+.whatif { flex: 1; display: flex; flex-direction: column; }
+.whatif-head { display: flex; align-items: center; gap: 12px; padding-bottom: 18px; }
+.whatif-head .buddy { flex: none; }
+.whatif-eyebrow { font-size: 12px; color: var(--spine); letter-spacing: .02em; }
+.whatif-h { font-family: "Gowun Dodum", sans-serif; font-weight: 400; font-size: 20px; line-height: 1.35; margin: 2px 0 0; color: var(--ink); }
+.whatif-q { padding: 18px 0; border-top: 1px solid #e6dcc8; }
+.whatif .q { display: flex; gap: 8px; font-size: 15.5px; line-height: 1.45; margin: 0 0 12px; }
+.whatif .q i { flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; background: color-mix(in srgb, var(--spine) 16%, transparent); color: var(--spine); font-style: normal; font-size: 12px; display: grid; place-items: center; }
+.whatif .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.whatif .seg button { min-height: 42px; border: 1.5px solid #ddd2bd; background: #fff; border-radius: 12px; padding: 6px 4px; font-size: 13.5px; line-height: 1.25; color: var(--ink); word-break: keep-all; transition: background .15s, border-color .15s, color .15s; }
 .whatif .seg button.on { background: var(--spine); border-color: var(--spine); color: #fff; }
-.whatif textarea { width: 100%; margin-top: 8px; font: inherit; font-size: 15px; border: 1px solid #e6dcc8; border-radius: 12px; padding: 8px 10px; resize: none; background: var(--paper); color: var(--ink); }
+.whatif textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; font: inherit; font-size: 15px; line-height: 1.5; border: 1.5px solid #e6dcc8; border-radius: 12px; padding: 10px 12px; resize: none; background: #fff; color: var(--ink); }
+.whatif textarea::placeholder { color: #a79f93; }
+.whatif textarea:focus { outline: none; border-color: var(--spine); }
+.whatif-foot { margin-top: auto; padding-top: 8px; }
+.whatif-foot p { margin: 0 0 10px; text-align: center; font-size: 12.5px; color: var(--mute); }
 
 /* 보호자: 같은 구조, 조금 차분한 색 */
 .wa-parent { --glow: #e9c98a; --acc: #5f6f9a; }
@@ -373,3 +382,106 @@
   .wa.kb .dlg { height: auto; flex: 1; min-height: 60px; padding: 16px 14px 8px; }
   .wa.kb .chat-input { height: 100px; }
 }
+
+/* ── 동화책 몰입 연출 ─────────────────────────────────────────
+   밤의 방에서 스탠드 불빛 아래 책을 읽는 느낌: 둘레는 어둡게, 종이만 밝게.
+   그림은 꿈처럼 흐릿하다가 또렷해지고, 글은 한 글자씩 나온다 (Typed). */
+.wa-book { background: radial-gradient(120% 80% at 50% 38%, #34305f 0%, #211d3e 55%, #15122a 100%); }
+.wa-book .back { color: #f3eefc; }
+.wa-book .book-top .dots i { background: rgba(255,255,255,.28); }
+.wa-book .book-top .dots i.on { background: var(--glow); }
+.wa-book .book-nav .wa-btn.ghost { color: #eae4fb; border-color: rgba(255,255,255,.35); }
+.wa-book .book-nav .wa-btn.ghost:disabled { opacity: .3; }
+.wa-book .back-read { color: #d9d2f0; }
+.wa-book .page { box-shadow: inset 10px 0 0 var(--spine), 0 0 0 1px rgba(255,255,255,.04), 0 18px 50px rgba(0,0,0,.45), 0 0 90px rgba(244,212,124,.13); }
+.untyped { visibility: hidden; }
+.scene-text { cursor: default; }
+/* 글이 다 나오기 전의 "다음" 단추는 한 톤 낮춘다 */
+.wa-book .book-nav .wa-btn.waiting { opacity: .55; }
+.wa-book .book-nav .wa-btn { transition: opacity .3s ease-out; }
+.scene .beat { animation: wa-in .5s ease-out .15s backwards; }
+.scene .rewind { animation: wa-in .5s ease-out backwards; }
+.illus.pic { background: #1d1a33; border-color: rgba(60,40,10,.18); }
+.illus.pic img { animation: pic-in 1.4s cubic-bezier(.23,1,.32,1) backwards, pic-drift 16s ease-in-out 1.4s infinite alternate; }
+@keyframes pic-in { from { opacity: 0; filter: blur(10px); transform: scale(1.07); } }
+@keyframes pic-drift { to { transform: scale(1.045); } }
+.cover > * { animation: wa-in .7s ease-out backwards; }
+.cover > :nth-child(2) { animation-delay: .25s; } .cover > :nth-child(3) { animation-delay: .6s; } .cover > :nth-child(4) { animation-delay: .95s; }
+@media (prefers-reduced-motion: reduce) {
+  .illus.pic img, .cover > *, .scene .beat, .scene .rewind { animation: none; }
+}
+
+/* ── 그림책 결 (시안, 2026-12-15) ─────────────────────────────────
+   꿈 그림(H2: 1970년대 그림책풍, 흔들리는 가는 잉크 선, 분필 같은 색연필, 종이 결,
+   우윳빛으로 번지는 빛)과 UI를 맞춘다. 이 블록만 지우면 이전 모습으로 돌아간다.
+   규칙: 그림자 대신 가는 잉크 선 · 살짝 삐뚤한 모서리 · 종이 결 · 빛은 뿌옇게 번진다. */
+.wa {
+  --ink: #3a3350; --paper: #faf6ee; --paper2: #ece8e6; --mute: #8b8296;
+  --acc: #7a6cae; --glow: #f3dba6; --line: rgba(58,51,80,.42);
+  --wob: 18px 22px 17px 24px / 22px 17px 24px 18px;      /* 손으로 그린 듯 살짝 삐뚤한 모서리 */
+  --hatch: repeating-linear-gradient(112deg, rgba(255,255,255,.13) 0 1.5px, transparent 1.5px 5px); /* 색연필 결 */
+  background: radial-gradient(ellipse at 50% 0%, #3d3763, #201d36 70%);
+}
+/* 종이 결: 화면 전체에 얇게 */
+.wa-phone::after { content: ""; position: absolute; inset: 0; z-index: 60; pointer-events: none; opacity: .4; mix-blend-mode: multiply;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3  0 0 0 0 .27  0 0 0 0 .32  0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+/* 밤: 새까만 남색 대신 분필 같은 보라 */
+.wa-night { background: linear-gradient(#2a2644, #3a3462 65%, #4b4276); }
+.wa-book { background: radial-gradient(120% 80% at 50% 36%, #4a4374 0%, #332e56 55%, #25213f 100%); }
+/* 단추: 잉크 선 + 색연필 결, 그림자 없음 */
+.wa-btn { border: 1.5px solid var(--line); border-radius: var(--wob); background-image: var(--hatch); box-shadow: none; }
+.wa-btn.glow { border-color: rgba(120,90,30,.35); box-shadow: 0 0 0 5px rgba(243,219,166,.22), 0 0 34px rgba(243,219,166,.55); }
+.wa-btn.ghost { background-image: none; }
+.wa-night .wa-btn:not(.ghost), .wa-book .book-nav .wa-btn:not(.ghost) { border-color: rgba(255,255,255,.28); }
+/* 카드·말풍선·입력 칸: 그림자를 선으로 */
+.dream-card { border: 1.5px solid var(--line); border-radius: var(--wob); box-shadow: none; background: var(--paper); }
+.dream-card.arrived { border-color: rgba(150,115,40,.5); box-shadow: 0 0 0 5px rgba(243,219,166,.35), 0 0 30px rgba(243,219,166,.75); }
+.dream-card.failed, .dream-card.held, .dream-card.thin { box-shadow: none; border-style: dashed; }
+.wa-bubble { border: 1.5px solid var(--line); box-shadow: none; background: var(--paper); }
+.whatif .seg button, .whatif textarea { border-color: var(--line); border-radius: var(--wob); background: rgba(255,255,255,.55); }
+.whatif .seg button.on { background-color: var(--spine); background-image: var(--hatch); border-color: var(--line); }
+.whatif-q { border-top: 1.5px dashed var(--line); }
+/* 동화책 종이: 테두리 선, 그림은 액자 없이 종이로 번진다 */
+.wa-book .page { box-shadow: inset 10px 0 0 var(--spine), 0 0 0 1.5px rgba(40,34,60,.55), 0 0 80px rgba(243,219,166,.16); }
+.illus.pic { border: none; background: none; border-radius: 0; margin: -6px -8px 4px;
+  -webkit-mask-image: radial-gradient(ellipse 60% 62% at 50% 50%, #000 70%, transparent 100%); mask-image: radial-gradient(ellipse 60% 62% at 50% 50%, #000 70%, transparent 100%); }
+.cover-rule { border: 1.5px dashed var(--line); border-radius: var(--wob); background: none; }
+.rewind { border: 1.5px dashed var(--spine); border-radius: var(--wob); background: none; }
+/* 그림책 결: 나머지 화면 (홈 위쪽, 시작, 조수 고르기, 대화, 수첩) */
+.wa { --night-line: rgba(255,255,255,.34); --night-fill: rgba(255,255,255,.07); --moon: #f3dba6; }
+/* 밤하늘: 또렷한 별 대신 분필로 찍은 점, 달은 뿌옇게 번진다 */
+.stars { opacity: .45; filter: blur(.4px); }
+.wa-moon { background: var(--moon); box-shadow: inset -16px -6px 0 rgba(214,170,96,.55), 0 0 0 10px rgba(243,219,166,.10), 0 0 70px rgba(243,219,166,.55); }
+.wa-chat { background: linear-gradient(#2a2644, #3a3462 60%, #4b4276); }
+.wa-chat::before { background: var(--moon); box-shadow: inset -11px -4px 0 rgba(214,170,96,.55), 0 0 0 8px rgba(243,219,166,.10), 0 0 50px rgba(243,219,166,.5); opacity: .8; }
+.home-top { background:
+    radial-gradient(1.5px 1.5px at 12% 22%, rgba(255,255,255,.5), transparent 60%),
+    radial-gradient(1px 1px at 46% 12%, rgba(255,255,255,.4), transparent 60%),
+    radial-gradient(1.5px 1.5px at 68% 30%, rgba(255,255,255,.4), transparent 60%),
+    radial-gradient(1px 1px at 86% 44%, rgba(255,255,255,.45), transparent 60%),
+    radial-gradient(110% 90% at 85% -10%, rgba(243,219,166,.16) 0%, transparent 60%),
+    linear-gradient(#2f2a4e, #4b4276);
+  border-radius: 0 0 52% 48% / 0 0 30px 22px; }
+.home-pill { border: 1.5px solid rgba(243,219,166,.5); border-radius: var(--wob); background: rgba(243,219,166,.12); }
+.sky-dot { fill: #3a3462; }
+.sky-line { stroke: rgba(255,255,255,.3); }
+/* 조수 고르기 */
+.pick-card { border: 1.5px solid var(--night-line); border-radius: var(--wob); background: var(--night-fill); }
+.pick-card.on { background-image: var(--hatch); }
+.pick-info { border-radius: var(--wob); background: rgba(30,26,52,.4); border-style: dashed; }
+.pick-tags span { border-radius: var(--wob); border: 1px solid var(--night-line); }
+/* 대화: 대사 상자·이름표·생각 풍선·병·답 칸 */
+.dlg { border-radius: var(--wob); background: rgba(30,26,52,.5); border: 1.5px solid color-mix(in srgb, var(--c) 55%, rgba(255,255,255,.3)); }
+.dlg-name { border-radius: var(--wob); border: 1.5px solid rgba(30,26,52,.5); background-image: var(--hatch); }
+.qart { background: var(--night-fill); border: 1.5px solid var(--night-line); border-radius: 48% 52% 50% 50% / 52% 48% 52% 48%; }
+.qart > i { background: var(--night-fill); border-color: var(--night-line); }
+.pot { border-color: rgba(255,255,255,.6); border-radius: 6px 8px 17px 15px; }
+.pot-fill { background: linear-gradient(var(--moon), #e3b47a); box-shadow: 0 0 18px rgba(243,219,166,.8); }
+.nb-btn { border: 1.5px solid var(--night-line); border-radius: var(--wob); background: var(--night-fill); }
+.chat-input textarea { border: 1.5px solid var(--line); border-radius: var(--wob); background-color: var(--paper); }
+.send { border: 1.5px solid rgba(120,90,30,.4); border-radius: var(--wob); background-image: var(--hatch); }
+.wa-chips button { border: 1.5px solid var(--night-line); border-radius: var(--wob); }
+.wa-chips.cards button { border-radius: var(--wob); background: var(--night-fill); border-color: rgba(243,219,166,.5); }
+.fly-chip { border: 1.5px solid var(--line); background: var(--paper); }
+.nb-page { background: var(--paper); border-top: 1.5px solid var(--line); border-radius: 22px 18px 0 0; }
+.nb-page li { border-bottom: 1.5px dashed var(--line); }

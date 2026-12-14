@@ -869,6 +869,41 @@ function Notice({ role, assistant, entry, onClose, onRetry, onNew }) {
 
 const BEAT_KO = { familiar: "익숙한 하루", rule: "꿈의 규칙", distortion: "이상한 일", consequence: "그러자", climax: "그리고" };
 
+const TYPE_MS = 42; // 글자 하나가 나오는 간격
+const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+// 글자가 하나씩 나오는 글. 자리는 처음부터 다 잡아 두고(아직 안 나온 글자는 안 보이게) 줄이 밀리지 않게 한다.
+// active: 지금 읽는 장인지 · instant: 바로 다 보여 줄지(이미 읽은 장, 화면을 눌러 건너뜀) · onDone: 다 나왔을 때
+function Typed({ text, active, instant, onDone }) {
+  const [n, setN] = useState(instant ? text.length : 0);
+  const tail = useRef(null);
+  useEffect(() => {
+    if (instant) return setN(text.length);
+    if (!active) return;
+    if (reducedMotion()) { setN(text.length); onDone?.(); return; }
+    let k = 0;
+    let timer;
+    const step = () => {
+      k += 1;
+      setN(k);
+      const ch = text[k - 1];
+      if (k % 3 === 0 && ch.trim()) sfx("type");
+      if (k % 12 === 0) tail.current?.scrollIntoView({ block: "nearest" });
+      if (k >= text.length) return onDone?.();
+      // 문장 끝과 쉼표에서 잠깐 쉰다 (읽는 호흡)
+      timer = setTimeout(step, /[.!?…]/.test(ch) ? 320 : /[,·]/.test(ch) ? 140 : TYPE_MS);
+    };
+    timer = setTimeout(step, 450); // 책장이 넘어온 뒤 한 박자 쉬고 시작
+    return () => clearTimeout(timer);
+  }, [text, active, instant]);
+  return (
+    <p className="scene-text" aria-label={text}>
+      <span aria-hidden="true">{text.slice(0, n)}</span>
+      <span ref={tail} className="untyped" aria-hidden="true">{text.slice(n)}</span>
+    </p>
+  );
+}
+
 function Book({ role, assistant, entry, spine, onClose, onWhatIf }) {
   const n = entry.nightmare;
   const tp = n.turningPoint;
@@ -878,6 +913,10 @@ function Book({ role, assistant, entry, spine, onClose, onWhatIf }) {
   const [shelving, setShelving] = useState(false);
   const swipe = useRef(null);
   const parent = role === "parent";
+  // 글자가 다 나온 장들. 다시 돌아오면 바로 다 보여 준다. 장면이 아닌 장(표지, What if)은 처음부터 다 나온 것으로 친다.
+  const [read, setRead] = useState(() => new Set());
+  const markRead = (idx) => setRead((r) => (r.has(idx) ? r : new Set(r).add(idx)));
+  const typing = (idx) => typeof pages[idx] === "number" && !read.has(idx);
 
   // 책장을 넘긴다. 넘어가는 동안 두 장을 함께 그린다: 넘어가는 장(위)과 그 밑에 드러나는 장(아래).
   const go = (to, sound) => {
@@ -914,8 +953,8 @@ function Book({ role, assistant, entry, spine, onClose, onWhatIf }) {
               </div>
             )}
             <div className="beat">{page + 1} · {BEAT_KO[n.scenes[page].beat] || ""}</div>
-            <p className="scene-text">{n.scenes[page].text}</p>
-            {tp?.scene === page && (
+            <Typed text={n.scenes[page].text} active={idx === p && !flip} instant={read.has(idx)} onDone={() => markRead(idx)} />
+            {tp?.scene === page && read.has(idx) && (
               <div className="rewind">
                 <div className="rewind-h">⟲ 되감기 지점</div>
                 <p>{tp.moment}</p>
@@ -945,7 +984,10 @@ function Book({ role, assistant, entry, spine, onClose, onWhatIf }) {
           swipe.current = null;
           if (!s0) return;
           const dx = e.clientX - s0.x;
-          if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(e.clientY - s0.y) * 1.5) return;
+          const dy = e.clientY - s0.y;
+          // 살짝 누르기: 글자가 나오는 중이면 바로 다 보여 준다
+          if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return void (!flip && typing(p) && markRead(p));
+          if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
           go(dx < 0 ? p + 1 : p - 1, true);
         }}
       >
@@ -964,7 +1006,8 @@ function Book({ role, assistant, entry, spine, onClose, onWhatIf }) {
       {pages[cur] !== "whatif" && (
         <footer className="book-nav">
           <button className="wa-btn ghost" data-sfx="page" disabled={cur === 0 || !!flip} onClick={() => go(p - 1)}>이전</button>
-          <button className="wa-btn" data-sfx="page" disabled={!!flip} onClick={() => go(p + 1)}>{pages[cur + 1] === "whatif" ? "다 읽었어요" : "다음"}</button>
+          {/* 글자가 나오는 중에 누르면 먼저 글을 다 보여 주고, 한 번 더 누르면 넘어간다 */}
+          <button className={`wa-btn ${typing(cur) ? "waiting" : ""}`} data-sfx={typing(cur) ? "none" : "page"} disabled={!!flip} onClick={() => (typing(p) ? markRead(p) : go(p + 1))}>{pages[cur + 1] === "whatif" ? "다 읽었어요" : "다음"}</button>
         </footer>
       )}
       {pages[cur] === "whatif" && <button className="link back-read" data-sfx="page" disabled={!!flip} onClick={() => go(p - 1)}>이야기 다시 보기</button>}
@@ -982,28 +1025,37 @@ function WhatIf({ role, assistant, initial, onSave }) {
   const Q = parent
     ? { a: "이 악몽이 위험하다고 느껴지세요?", aw: "어떤 부분에서 그런가요? (아니라면 왜 아닌가요?)", b: "이 악몽이 현실이 될 수도 있을까요?", bw: "그렇게 생각하는 이유는요?" }
     : { a: "이 꿈, 위험하다고 느껴졌어?", aw: "어떤 부분이 그랬어? 아니라면 왜 아니야?", b: "이 꿈이 진짜로 일어날 수도 있을까?", bw: "왜 그렇게 생각해?" };
+  const pick = (value, set, options) => (
+    <div className="seg" role="radiogroup">
+      {options.map((x) => <button key={x} role="radio" aria-checked={value === x} className={value === x ? "on" : ""} onClick={() => set(x)}>{x}</button>)}
+    </div>
+  );
   return (
     <div className="whatif">
-      <div className="whatif-card">
-        <div className="whatif-h">What if 카드</div>
-        <div className="q">{Q.a}</div>
-        <div className="seg">
-          {(parent ? ["네", "조금", "아니요"] : ["응", "조금", "아니"]).map((x) => <button key={x} className={danger === x ? "on" : ""} onClick={() => setDanger(x)}>{x}</button>)}
+      {/* 꿈을 같이 만든 조수가 묻는다 */}
+      <header className="whatif-head">
+        <Buddy id={assistant?.id} size={52} />
+        <div>
+          <div className="whatif-eyebrow">What if 카드</div>
+          <h3 className="whatif-h">{parent ? "꿈을 다 읽으셨네요. 어떠셨어요?" : "꿈을 다 읽었네. 어땠어?"}</h3>
         </div>
+      </header>
+      <section className="whatif-q">
+        <div className="q"><i>1</i>{Q.a}</div>
+        {pick(danger, setDanger, parent ? ["네", "조금", "아니요"] : ["응", "조금", "아니"])}
         <textarea rows={2} value={why} onChange={(e) => setWhy(e.target.value)} placeholder={Q.aw} />
-        <div className="q">{Q.b}</div>
-        <div className="seg">
-          {(parent ? ["그럴 것 같아요", "모르겠어요", "아닐 것 같아요"] : ["그럴 것 같아", "모르겠어", "아닐 것 같아"]).map((x) => <button key={x} className={real === x ? "on" : ""} onClick={() => setReal(x)}>{x}</button>)}
-        </div>
+      </section>
+      <section className="whatif-q">
+        <div className="q"><i>2</i>{Q.b}</div>
+        {pick(real, setReal, parent ? ["그럴 것 같아요", "모르겠어요", "아닐 것 같아요"] : ["그럴 것 같아", "모르겠어", "아닐 것 같아"])}
         <textarea rows={2} value={realWhy} onChange={(e) => setRealWhy(e.target.value)} placeholder={Q.bw} />
-      </div>
-      <div className="buddy-say small">
-        <Buddy id={assistant?.id} size={40} />
-        <div className="wa-bubble">{parent ? "정답은 없어요. 느낀 그대로 적어 주세요." : "정답은 없어! 느낀 대로 적어 줘."}</div>
-      </div>
-      <button className="wa-btn glow full" disabled={!danger || !real} onClick={() => onSave({ danger, why, real, realWhy, at: Date.now() })}>
-        다 썼어요
-      </button>
+      </section>
+      <footer className="whatif-foot">
+        <p>{parent ? "정답은 없어요. 느낀 그대로 적어 주세요." : "정답은 없어. 느낀 대로 적어 줘."}</p>
+        <button className="wa-btn full" disabled={!danger || !real} onClick={() => onSave({ danger, why, real, realWhy, at: Date.now() })}>
+          다 썼어요
+        </button>
+      </footer>
     </div>
   );
 }

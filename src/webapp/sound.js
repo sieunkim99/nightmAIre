@@ -103,6 +103,7 @@ const SFX = {
     tone({ f0: 392, f1: 1175, dur: 0.8, vol: 0.05, at: 0.1 });
   },
   ding: () => [784, 988, 1319].forEach((f, k) => tone({ f0: f, dur: 1.1, vol: 0.09, at: k * 0.14 })),
+  type: () => tone({ f0: 1250, f1: 980, dur: 0.025, vol: 0.022 }), // 동화책 글자가 나올 때 (아주 작게)
   page: () => noise({ dur: 0.16, vol: 0.05, type: "highpass", f0: 1800 }),
 };
 
