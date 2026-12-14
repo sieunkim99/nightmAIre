@@ -10,10 +10,13 @@
     "build": "vite build",
     "preview": "vite preview",
     "eval": "node eval/run.mjs",
-    "eval:report": "node eval/report.mjs"
+    "eval:report": "node eval/report.mjs",
+    "eval:v3": "node eval/v3/run.mjs",
+    "eval:v3:report": "node eval/v3/report.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.70.0",
+    "@supabase/supabase-js": "^2.119.2",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "react": "^18.3.1",

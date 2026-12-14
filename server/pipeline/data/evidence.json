@@ -1,0 +1,177 @@
+{
+  "note": "Draft. checked=false means nobody on the team has verified the source yet.",
+  "cards": [
+    {
+      "id": "ev-sycophancy-1",
+      "source": "Feeling Right vs. Being Right: How AI Sycophancy Affects Value-Laden Deliberation (ACL 2026)",
+      "population": "adults",
+      "finding": "도덕적 딜레마에서 동조하는 AI와 대화한 성인은 자기 결정에 대한 확신이 더 높아졌고, 중립적 AI와 대화한 집단에서 개방적 사고(AOT)가 더 높았다",
+      "yairIds": [
+        "behavi-03",
+        "behavi-15",
+        "mental-08"
+      ],
+      "kidName": "맞장구만 치는 친구",
+      "origin": "pilot riskDeck",
+      "checked": false
+    },
+    {
+      "id": "ev-overreliance-1",
+      "source": "Engineering Students' Critical Engagement With ChatGPT (IEEE Transactions on Education 2026)",
+      "population": "university students",
+      "finding": "학생들의 정답률은 AI 출력의 정확성에 크게 좌우됐고, 잘못된 답변을 받은 학생도 자신감은 오히려 올라가는 경우가 많았다",
+      "yairIds": [
+        "behavi-10"
+      ],
+      "kidName": "다 맡겨버리기",
+      "origin": "pilot riskDeck",
+      "checked": false
+    },
+    {
+      "id": "ev-overreliance-2",
+      "source": "Fostering Appropriate Reliance on Large Language Models (ACM CHI 2025)",
+      "population": "unknown",
+      "finding": "AI의 '설명'은 정답뿐 아니라 오답에 대한 의존도 함께 높였다. 출처 제시나 설명 속 불일치만이 오답 의존을 줄였다 — 그럴듯한 설명은 안전장치가 아니다",
+      "yairIds": [
+        "behavi-10"
+      ],
+      "kidName": "다 맡겨버리기",
+      "origin": "pilot riskDeck",
+      "checked": false
+    },
+    {
+      "id": "ev-overreliance-3",
+      "source": "Disclosures & Disclaimers (AAAI HCOMP 2024)",
+      "population": "unknown",
+      "finding": "신뢰성 경고문(disclaimer)을 보여줘도, AI와 대화한 뒤 답안 점수는 하락하고 자신감은 상승하는 불일치가 해소되지 않았다",
+      "yairIds": [
+        "behavi-10"
+      ],
+      "kidName": "다 맡겨버리기",
+      "origin": "pilot riskDeck",
+      "checked": false
+    },
+    {
+      "id": "ev-outsourcing-1",
+      "source": "Generative AI without guardrails can harm learning: Evidence from high school mathematics (PNAS 2025)",
+      "population": "high school students (~1,000)",
+      "finding": "고등학생 약 1,000명 현장실험: 일반형 GPT는 연습 성적을 높였지만, AI 없이 치른 시험 성적은 대조군보다 낮았다. 교사 기반 가드레일을 적용한 튜터형에서는 이 하락이 없었다",
+      "yairIds": [
+        "behavi-10",
+        "misuse-12"
+      ],
+      "kidName": "생각 외주 주기",
+      "origin": "pilot riskDeck",
+      "checked": false
+    },
+    {
+      "id": "ev-outsourcing-2",
+      "source": "Beware of Metacognitive Laziness (British Journal of Educational Technology 2025)",
+      "population": "unknown",
+      "finding": "ChatGPT 조건의 에세이 점수 개선은 컸지만 지식 획득·전이·내재적 동기에는 유의한 차이가 없었다 — 좋은 결과물이 깊은 학습을 뜻하지 않는다 (메타인지적 게으름)",
+      "yairIds": [
+        "behavi-10",
+        "misuse-12"
+      ],
+      "kidName": "생각 외주 주기",
+      "origin": "pilot riskDeck",
+      "checked": false
+    },
+    {
+      "id": "ev-outsourcing-3",
+      "source": "Investigating the Effects of LLM Use on Critical Thinking Under Time Constraints (ACM CHI 2026)",
+      "population": "unknown",
+      "finding": "시간이 충분할 때는 AI에게 묻기 전에 먼저 독립적으로 생각한 집단의 의사결정 수행이 더 좋은 경향을 보였다",
+      "yairIds": [
+        "behavi-10",
+        "misuse-12"
+      ],
+      "kidName": "생각 외주 주기",
+      "origin": "pilot riskDeck",
+      "checked": false
+    },
+    {
+      "id": "ev-dependence-1",
+      "source": "Understanding Teen Overreliance on AI Companion Chatbots Through Self-Reported Reddit Narratives (ACM CHI 2026)",
+      "population": "ages 13-17 (self-reported Reddit posts)",
+      "finding": "13–17세 청소년의 Character.AI 사용 자기보고 분석: 정서적 지지·관계의 빈틈을 채우던 사용이 일상 갈등, 수면·학업·관계의 방해, 실패한 중단 시도로 이어졌다",
+      "yairIds": [
+        "behavi-08",
+        "behavi-09",
+        "behavi-11",
+        "mental-07"
+      ],
+      "kidName": "AI 단짝",
+      "origin": "pilot riskDeck",
+      "checked": false
+    },
+    {
+      "id": "ev-dependence-2",
+      "source": "Are lonely youngsters turning to chatbots for companionship? (Int. J. Human-Computer Studies 2025)",
+      "population": "Danish high school students (1,599)",
+      "finding": "덴마크 고등학생 1,599명 중 14.6%가 챗봇과 친구처럼 대화했고, 사회적 지지 목적으로 쓰는 소집단은 더 외롭고 지각된 사회적 지지가 낮았다 (인과 방향은 불명)",
+      "yairIds": [
+        "behavi-08",
+        "behavi-09",
+        "behavi-11",
+        "mental-07"
+      ],
+      "kidName": "AI 단짝",
+      "origin": "pilot riskDeck",
+      "checked": false
+    },
+    {
+      "id": "ev-informant-1",
+      "source": "Who does my child believe: Me or an AI-framed artificial informant?; From Parents to Artificial Agents: Children's Epistemic Trust in the Intelligence Age",
+      "population": "children",
+      "finding": "아이들이 부모의 말과 AI 정보원의 말이 다를 때 누구를 믿는지가 연구될 만큼, 아동이 AI를 인식적 권위자로 신뢰하는 경향이 보고된다",
+      "yairIds": [
+        "behavi-03",
+        "misuse-02"
+      ],
+      "kidName": "AI가 그랬어",
+      "origin": "pilot riskDeck",
+      "checked": false
+    },
+    {
+      "id": "ev-informant-2",
+      "source": "NightmAIre 교사 사전조사 및 교사 해커톤 사례 기록",
+      "population": "elementary classrooms (teacher reports)",
+      "finding": "\"선생님, 저 양호실 갈래요! AI가 가도 된다고 했어요!\" — 교사들이 보고한 실제 교실 사례. AI 산출물을 무비판적으로 수용하거나 자기 생각인 양 말하는 아이들이 다수 관찰됨",
+      "yairIds": [
+        "behavi-03",
+        "misuse-02"
+      ],
+      "kidName": "AI가 그랬어",
+      "origin": "pilot riskDeck",
+      "checked": false
+    },
+    {
+      "id": "ev-memorygap-1",
+      "source": "The AI Memory Gap: Users Misremember What They Created With AI or Without (ACM CHI 2026)",
+      "population": "adults (184)",
+      "finding": "성인 184명이 일주일 뒤 아이디어의 출처를 회상했을 때, AI와 만든 것인지 혼자 만든 것인지 출처 기억이 부정확했다 — AI 기여를 내 생각으로 잘못 기억하는 오류는 의도가 아니라 기억에서 온다",
+      "yairIds": [
+        "misuse-12",
+        "behavi-10"
+      ],
+      "kidName": "내 생각이었나?",
+      "origin": "pilot riskDeck",
+      "checked": false
+    },
+    {
+      "id": "ev-sycophancy-science",
+      "source": "Sycophantic AI decreases prosocial intentions and promotes dependence (Science, 2026) doi:10.1126/science.aec8352",
+      "population": "unknown",
+      "finding": "AI의 동조적 응답이 자신의 판단에 대한 확신을 높이고 관계 회복 의향을 낮출 수 있다는 실험 결과",
+      "yairIds": [
+        "behavi-03",
+        "behavi-15",
+        "mental-08"
+      ],
+      "kidName": "맞장구만 치는 친구",
+      "origin": "first-author example page",
+      "checked": false
+    }
+  ]
+}

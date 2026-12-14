@@ -1,6 +1,5 @@
 import "dotenv/config";
 import express from "express";
-import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
@@ -10,11 +9,13 @@ import { writeSystemPrompt, writeUserPrompt } from "./storyPrompts.mjs";
 import { storyToDream } from "./dreamShape.mjs";
 import { drawScenes, imagesEnabled, IMAGE_MODEL } from "./images.mjs";
 import { demoDream, demoJudge } from "./demo.mjs";
+import { logEvent, readEvents, imageUrls, storageMode, IMG_DIR } from "./storage.mjs";
+import { runPipeline, INPUT_FIELDS, PROFILES } from "./pipeline/index.mjs";
+import { VALIDATOR_CRITERIA } from "./pipeline/prompts.mjs";
+import { RISKS } from "./pipeline/policy.mjs";
+import pipelineExamples from "./pipeline/data/examples.json" with { type: "json" };
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = path.join(here, "data");
-fs.mkdirSync(DATA_DIR, { recursive: true });
-const IMG_DIR = path.join(DATA_DIR, "images");
 
 const MODEL = process.env.NIGHTMAIRE_MODEL || "claude-opus-5-5";
 const EFFORT = process.env.NIGHTMAIRE_EFFORT || "medium";
@@ -74,12 +75,6 @@ async function callModel(system, user) {
   return extractJson(text);
 }
 
-// 세션 로그: 연구 데이터 수집용 append-only JSONL
-function logEvent(event) {
-  const line = JSON.stringify({ ts: new Date().toISOString(), ...event }) + "\n";
-  fs.appendFileSync(path.join(DATA_DIR, "events.jsonl"), line);
-}
-
 app.get("/api/health", (_req, res) => {
   res.json({
     ok: true,
@@ -87,11 +82,13 @@ app.get("/api/health", (_req, res) => {
     model: MODEL,
     imageModel: imagesEnabled() ? IMAGE_MODEL : null,
     accessRequired: Boolean(ACCESS_CODE),
+    storage: storageMode,
   });
 });
 
-// 장면 그림: 파일 이름이 추측 불가능한 무작위 id라 <img>로 바로 불러온다 (헤더를 붙일 수 없음)
-app.use("/api/img", express.static(IMG_DIR, { maxAge: "7d", fallthrough: false }));
+// 장면 그림 (로컬 저장일 때만): 파일 이름이 추측 불가능한 무작위 id라 <img>로 바로 불러온다.
+// Supabase 저장일 때는 비공개 버킷의 서명 URL(12시간)을 꿈과 함께 건네므로 이 경로를 열지 않는다.
+if (storageMode === "local") app.use("/api/img", express.static(IMG_DIR, { maxAge: "7d", fallthrough: false }));
 
 app.get("/api/deck", (_req, res) => {
   res.json({ deck: RISK_DECK, dials: DIALS });
@@ -114,8 +111,9 @@ app.post("/api/dream", requireCode, async (req, res) => {
           // 그림이 다 나온 뒤에 꿈을 보여준다. 실패한 장면은 캔버스로 남는다.
           const t0 = Date.now();
           try {
-            const files = await drawScenes({ story, material, dir: IMG_DIR });
-            files.forEach((f, i) => f && dream.cuts[i] && (dream.cuts[i].img = `/api/img/${f}`));
+            const files = await drawScenes({ story, material });
+            const urls = await imageUrls(files);
+            files.forEach((f, i) => f && dream.cuts[i] && Object.assign(dream.cuts[i], { imgKey: f, img: urls[i] }));
             logEvent({ type: "images", sessionId, model: IMAGE_MODEL, files, ms: Date.now() - t0 });
           } catch (err) {
             console.error("[dream] scene images failed:", err.message);
@@ -163,23 +161,81 @@ app.post("/api/judge", requireCode, async (req, res) => {
   }
 });
 
+// ── 파이프라인 실험실 (?lab) ─────────────────────────────────────────
+// 4모듈 파이프라인(server/pipeline)을 화면에서 돌려 보는 연구자용 도구.
+// 예시와 저장된 결과는 공개(가상의 재료), 새 생성은 접속 코드 필요(한 번에 약 $1).
+app.get("/api/pipeline/meta", (_req, res) => {
+  res.json({
+    fields: INPUT_FIELDS,
+    profiles: PROFILES,
+    criteria: VALIDATOR_CRITERIA.map(([key, name, question]) => ({ key, name, question })),
+    risks: Object.fromEntries(RISKS.map((r) => [r.id, { name: r.name, high: r.high, depict: r.depict }])),
+    examples: pipelineExamples.examples,
+    live: liveMode(),
+    model: MODEL,
+  });
+});
+
+async function callForPipeline(system, user) {
+  const t0 = Date.now();
+  const stream = getClient().messages.stream({
+    model: MODEL,
+    max_tokens: 32000,
+    output_config: { effort: EFFORT },
+    system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+    messages: [{ role: "user", content: user }],
+  });
+  const response = await stream.finalMessage();
+  if (response.stop_reason === "refusal") throw new Error("model refused");
+  const text = response.content.filter((b) => b.type === "text").map((b) => b.text).join("\n");
+  const u = response.usage;
+  return {
+    json: extractJson(text),
+    usage: { input: u.input_tokens + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0), output: u.output_tokens },
+    ms: Date.now() - t0,
+  };
+}
+
+// 한 줄에 JSON 하나(NDJSON)로 단계마다 흘려보낸다: {type:"stage"} … {type:"done"} | {type:"error"}
+app.post("/api/pipeline/run", requireCode, async (req, res) => {
+  const { input, ingredients = {}, sessionId, exampleId } = req.body || {};
+  if (!input || !input.role) return res.status(400).json({ error: "input with role required" });
+  if (!liveMode()) return res.status(503).json({ error: "live mode off (no API key or DEMO_MODE=1)" });
+  res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache");
+  res.flushHeaders?.();
+  const send = (o) => res.write(JSON.stringify(o) + "\n");
+  let closed = false;
+  res.on("close", () => (closed = true));
+  logEvent({ type: "pipeline_request", sessionId, exampleId, input, ingredients, model: MODEL });
+  try {
+    const result = await runPipeline({
+      input,
+      ingredients,
+      call: (system, user) => {
+        if (closed) throw new Error("client disconnected");
+        return callForPipeline(system, user);
+      },
+      onStage: (stage, index) => send({ type: "stage", index, stage }),
+    });
+    const { stages, ...summary } = result;
+    logEvent({ type: "pipeline_result", sessionId, exampleId, model: MODEL, status: result.status, stages, usage: result.usage, ms: result.ms });
+    send({ type: "done", result: summary });
+  } catch (err) {
+    console.error("[pipeline] error:", err.message);
+    send({ type: "error", error: String(err.message || err) });
+  }
+  res.end();
+});
+
 // 수집된 연구 데이터 내보내기 (교사/연구자 콘솔용)
-app.get("/api/events", requireCode, (_req, res) => {
-  const file = path.join(DATA_DIR, "events.jsonl");
-  if (!fs.existsSync(file)) return res.json({ events: [] });
-  const events = fs
-    .readFileSync(file, "utf8")
-    .split("\n")
-    .filter(Boolean)
-    .map((l) => {
-      try {
-        return JSON.parse(l);
-      } catch {
-        return null;
-      }
-    })
-    .filter(Boolean);
-  res.json({ events });
+app.get("/api/events", requireCode, async (_req, res) => {
+  try {
+    res.json({ events: await readEvents() });
+  } catch (err) {
+    console.error("[events] read failed:", err.message);
+    res.status(500).json({ error: String(err.message || err) });
+  }
 });
 
 // 프로덕션(호스팅)에서는 빌드된 프론트도 이 서버가 함께 서빙한다 → 단일 서비스 배포
@@ -194,8 +250,10 @@ if (PROD) {
 // Vite와 충돌한 적이 있음. 개발용 API 포트는 전용 변수(NIGHTMAIRE_API_PORT)로만 바꾼다.
 const PORT =
   process.env.NIGHTMAIRE_API_PORT || (PROD && process.env.PORT) || 5799;
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(
-    `[nightmAIre] server on http://localhost:${PORT} (${liveMode() ? "LIVE" : "DEMO"} mode, model: ${MODEL}${imagesEnabled() ? `, images: ${IMAGE_MODEL}` : ""}${ACCESS_CODE ? ", access code ON" : ""})`,
+    `[nightmAIre] server on http://localhost:${PORT} (${liveMode() ? "LIVE" : "DEMO"} mode, model: ${MODEL}${imagesEnabled() ? `, images: ${IMAGE_MODEL}` : ""}${ACCESS_CODE ? ", access code ON" : ""}, storage: ${storageMode})`,
   );
 });
+// 파이프라인 한 번이 5분 안팎이라 Node 기본 요청 제한(5분)을 늘린다
+server.requestTimeout = 15 * 60 * 1000;
