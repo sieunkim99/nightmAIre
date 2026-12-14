@@ -1,51 +1,294 @@
-// nightmAIre 웹앱 (?app) — 7일 가정 연구용 참여자 화면, 모바일 우선.
-// 꿈 책장(홈) → 밤마다 조수와 대화로 재료 모으기 → 다음 날 악몽이 동화책으로 도착 → 읽고 What if 카드 → 책장에 꽂기.
+// nightmAIre 웹앱 (기본 화면 /) — 7일 가정 연구용 참여자 화면, 모바일 우선.
+// 홈(지금까지 만든 꿈 목록) → 꿈 만들기 → 이번 꿈의 조수 고르기 → 대화로 재료 모으기(하루 한 번 이상) → 악몽이 동화책으로 도착 → 읽고 What if 카드.
 // 지금은 프로토타입: 대화는 정해진 대본, 악몽은 평가에서 저장한 결과를 "데모 도착"으로 보여준다 (API 비용 없음).
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ASSISTANTS, SCRIPT, OUTRO, ack, bandForAge } from "./script.js";
-import { load, save, clear, demoDreamFor, DAYS, SPINES } from "./store.js";
+import { ASSISTANTS, SCRIPT, voice } from "./script.js";
+import { demoDreamFor, studyDay, DAYS, SPINES } from "./store.js";
+import { takeCode, forgetCode, fetchMe, saveSoon } from "./studyApi.js";
+import { sfx, ambient, unlock, isMuted, setMuted, onMuted } from "./sound.js";
+import QuestionArt from "./QuestionArt.jsx";
 import "./webapp.css";
 
+// 들어오는 길은 하나: 연구팀이 준 개인 링크(/?c=코드). 기록은 서버에 저장된다. 링크 없이 열면 안내만 보인다.
+const SPLASH_MS = 3000; // 앱을 열 때마다 보이는 첫 화면(스플래시)의 최소 시간
+// 임시: 실제 생성(모델 호출) 대신, 재료를 보내고 이만큼 지나면 저장된 꿈(demoDreams.json)이 도착한다. 토큰을 쓰지 않는다.
+const TEMP_DREAM_MS = 8000;
+
+// 휴대폰 키보드: 보이는 영역(visualViewport)만큼만 화면 높이를 잡고(--app-h), 많이 줄었으면 .kb를 붙여 무대를 작게 만든다.
+// iOS 사파리는 키보드가 다 올라온 뒤에야 크기를 알려 주고 그동안 페이지를 밀어 올려서, 그때 맞추면 화면이 한 번 튄다.
+// 그래서 글 칸에 포커스가 가는 순간 지난번에 잰 키보드 높이(처음엔 어림값)로 미리 줄여 두고, 포커스가 빠지는 순간 바로 되돌린다.
+// 키보드가 움직이는 동안에는 레이아웃을 바꾸지 않고, 움직임이 끝난 뒤 한 번만 실제 값으로 맞춘다.
+const KB_KEY = "nightmaire_kbh";
+function useKeyboardViewport() {
+  const [kb, setKb] = useState(false);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const touch = window.matchMedia?.("(pointer: coarse)").matches;
+    const root = document.documentElement;
+    let full = vv.height;
+    let shown = 0;
+    let settle = 0;
+    let blur = 0;
+    let kbH = 0;
+    try { kbH = Number(localStorage.getItem(KB_KEY)) || 0; } catch { /* 저장 불가 환경 무시 */ }
+    const editing = () => /^(TEXTAREA|INPUT)$/.test(document.activeElement?.tagName || "") && document.activeElement.type !== "file";
+    const apply = (h) => {
+      h = Math.round(h);
+      if (h === shown) return;
+      shown = h;
+      root.style.setProperty("--app-h", `${h}px`);
+      setKb(h < full - 120);
+    };
+    // 크기 변화가 멈춘 뒤 한 번만 실제 값으로 맞춘다
+    const measure = () => {
+      clearTimeout(settle);
+      settle = setTimeout(() => {
+        if (!editing() || vv.height > full) full = Math.max(full, vv.height);
+        if (editing() && full - vv.height > 120) {
+          kbH = Math.round(full - vv.height);
+          try { localStorage.setItem(KB_KEY, String(kbH)); } catch { /* */ }
+        }
+        apply(vv.height);
+        if (vv.offsetTop > 1) window.scrollTo(0, 0); // iOS가 밀어 올린 만큼 되돌린다 (끝난 뒤 한 번)
+      }, 90);
+    };
+    const onFocusIn = () => {
+      clearTimeout(blur);
+      if (!touch || !editing()) return;
+      apply(full - (kbH || full * 0.42)); // 키보드가 올라오기 전에 미리 자리를 비운다
+      // 키보드가 안 올라오는 기기(블루투스 키보드 등)면 잠시 뒤 실제 크기로 되돌린다
+      clearTimeout(settle);
+      settle = setTimeout(() => apply(vv.height), 900);
+    };
+    const onFocusOut = () => {
+      clearTimeout(blur);
+      blur = setTimeout(() => !editing() && apply(full), 60); // 다음 글 칸으로 옮겨 가는 중이면 그대로 둔다
+    };
+    const turned = () => { full = 0; kbH = 0; measure(); };
+    apply(vv.height);
+    vv.addEventListener("resize", measure);
+    vv.addEventListener("scroll", measure);
+    document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("focusout", onFocusOut);
+    window.addEventListener("orientationchange", turned);
+    return () => {
+      clearTimeout(settle);
+      clearTimeout(blur);
+      vv.removeEventListener("resize", measure);
+      vv.removeEventListener("scroll", measure);
+      document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("focusout", onFocusOut);
+      window.removeEventListener("orientationchange", turned);
+      root.style.removeProperty("--app-h");
+    };
+  }, []);
+  return kb;
+}
+
 export default function WebApp() {
-  const [st, setSt] = useState(() => load());
-  const [screen, setScreen] = useState(() => (load()?.assistant ? "shelf" : "welcome"));
-  const [openDay, setOpenDay] = useState(null);
+  const kb = useKeyboardViewport();
+  const [code] = useState(() => takeCode());
+  const [mode, setMode] = useState(() => (code ? "loading" : "gate"));
+  const [me, setMe] = useState(null);
+  const [tries, setTries] = useState(0);
+
+  useEffect(() => {
+    if (!code) return;
+    let alive = true;
+    setMode("loading");
+    // 스플래시는 불러오기가 빨리 끝나도 SPLASH_MS 동안 보여 주고, 그다음 저절로 홈으로 넘어간다
+    const shown = new Promise((r) => setTimeout(r, SPLASH_MS));
+    Promise.all([fetchMe(code), shown])
+      .then(([m]) => {
+        if (!alive) return;
+        if (!m) {
+          forgetCode();
+          return setMode("badlink");
+        }
+        setMe(m);
+        setMode("study");
+      })
+      .catch(() => alive && setMode("offline"));
+    return () => {
+      alive = false;
+    };
+  }, [code, tries]);
+
+  let body;
+  if (mode === "study")
+    body = (
+      <Studio
+        profile={{ role: me.role, name: me.name, band: me.band }}
+        initial={{ ...me.state, role: me.role, band: me.band }}
+        persist={(s, onStatus) => saveSoon(code, { welcomed: s.welcomed, startedAt: s.startedAt, dayShift: s.dayShift, dreams: s.dreams }, onStatus)}
+      />
+    );
+  else if (mode === "loading") body = <Splash />;
+  else body = <Gate mode={mode} onRetry={() => setTries((t) => t + 1)} />;
+
+  return (
+    <div
+      className={`wa ${kb ? "kb" : ""}`}
+      onPointerDownCapture={unlock}
+      onClickCapture={(e) => {
+        // 모든 버튼에 누르는 소리. data-sfx로 다른 소리를 고르거나("page" 등) "none"으로 끈다 (그 동작이 직접 소리를 낼 때).
+        const b = e.target.closest?.("button");
+        if (b && !b.disabled && b.dataset.sfx !== "none") sfx(b.dataset.sfx || "tap");
+      }}
+    >
+      <div className="wa-phone">
+        {body}
+        <SoundButton />
+      </div>
+    </div>
+  );
+}
+
+// 뒤로 가기: 글자 없이 화살표만 (내 꿈 목록으로 돌아간다)
+function BackButton({ className = "", onClick }) {
+  return (
+    <button className={`back ${className}`} aria-label="내 꿈 목록으로 돌아가기" onClick={onClick}>
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M20 12H5M11 6l-6 6 6 6" />
+      </svg>
+    </button>
+  );
+}
+
+// 소리 켜기/끄기 (모든 화면 오른쪽 위). 한 번 끄면 이 기기에서는 계속 꺼져 있다.
+function SoundButton() {
+  const [off, setOff] = useState(isMuted());
+  useEffect(() => onMuted(setOff), []);
+  return (
+    <button className={`snd ${off ? "off" : ""}`} data-sfx="none" aria-label={off ? "소리 켜기" : "소리 끄기"} aria-pressed={!off} onClick={() => { setMuted(!off); if (off) sfx("pick"); }}>
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor" />
+        {off ? <path d="M16 9.5l5 5M21 9.5l-5 5" /> : <path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" />}
+      </svg>
+    </button>
+  );
+}
+
+// 스플래시: 앱을 열 때마다 잠깐 보이는 첫 화면. 버튼 없이 저절로 홈으로 넘어간다.
+// 별이 반짝이고 별똥별이 지나가고, 달이 떠오른 뒤 로고가 한 글자씩 나타나고, 조수 셋이 아래에서 빼꼼 올라온다.
+// 불러오기가 오래 걸릴 때만 "불러오는 중" 글자가 나온다.
+const TWINKLES = [[12, 14, 0], [78, 9, 1.1], [30, 26, 2.3], [88, 30, 0.6], [56, 12, 1.7], [18, 44, 2.9], [70, 48, 0.3], [44, 36, 2.0], [92, 58, 1.4], [8, 66, 0.9]];
+
+function Splash() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), SPLASH_MS + 1500);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <div className="wa-screen wa-night center wa-welcome" role="status" aria-label="nightmAIre 여는 중">
+      <div className="stars" />
+      {TWINKLES.map(([x, y, d], k) => <i key={k} className="tw" style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${d}s` }} />)}
+      <i className="shoot" />
+      <div className="wa-moon wl-moon" />
+      <h1 className="wa-logo wl-logo" aria-label="nightmAIre">
+        {"nightmAIre".split("").map((ch, k) => (
+          <span key={k} className={k === 6 || k === 7 ? "ai" : ""} style={{ animationDelay: `${0.7 + k * 0.07}s` }} aria-hidden="true">{ch}</span>
+        ))}
+      </h1>
+      <p className="ld-text">
+        {slow && <>꿈을 불러오는 중이에요<span className="ld-dots"><i>.</i><i>.</i><i>.</i></span></>}
+      </p>
+      <div className="wl-buddies" aria-hidden="true">
+        {ASSISTANTS.map((a, k) => (
+          <div key={a.id} className="wl-buddy" style={{ animationDelay: `${1.5 + k * 0.2}s` }}>
+            <div style={{ animationDelay: `${k * 0.4}s` }}><Buddy id={a.id} size={76} /></div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Gate({ mode, onRetry }) {
+  const text = {
+    gate: ["연구팀에게 받은 링크로 들어와 주세요.", "링크를 누르면 내 꿈 목록이 열려요."],
+    badlink: ["이 링크로는 꿈 목록을 찾을 수 없어요.", "연구팀에 링크를 다시 받아 주세요."],
+    offline: ["지금 꿈 공장에 연결할 수 없어요.", "인터넷 연결을 확인하고 다시 시도해 주세요."],
+  }[mode] || [];
+  return (
+    <div className="wa-screen wa-night center">
+      <div className="stars" />
+      <div className="wa-moon" />
+      <h1 className="wa-logo">nightm<b>AI</b>re</h1>
+      <p className="wa-sub">{text.map((t, k) => <React.Fragment key={k}>{k > 0 && <br />}{t}</React.Fragment>)}</p>
+      {mode === "offline" && <button className="wa-btn glow" onClick={onRetry}>다시 시도</button>}
+    </div>
+  );
+}
+
+// profile: { role, name, band } — 개인 링크로 들어온 참여자
+// 흐름: 홈(지금까지 만든 꿈 목록) → 꿈 만들기 → 이번 꿈의 조수 고르기 → 대화 → 홈
+function Studio({ profile, initial, persist }) {
+  const [st, setSt] = useState(initial);
+  const [saveStatus, setSaveStatus] = useState("");
+  const [screen, setScreen] = useState("home");
+  const [openId, setOpenId] = useState(null);
+  const [buddyId, setBuddyId] = useState(null); // 이번 꿈을 같이 만드는 조수
   const update = (patch) =>
     setSt((s) => {
       const next = { ...(s || {}), ...(typeof patch === "function" ? patch(s || {}) : patch) };
-      save(next);
+      persist(next, setSaveStatus);
       return next;
     });
 
-  const reset = () => {
-    if (!confirm("이 기기의 기록을 지우고 처음부터 시작할까요? (데모용)")) return;
-    clear();
-    setSt(null);
-    setScreen("welcome");
-  };
+  const role = profile.role || st?.role || "child";
+  const name = profile.name || "";
+  const dreams = st?.dreams || [];
+  const day = studyDay(st); // DAYS를 넘으면 연구 끝
+  const today = Math.min(day, DAYS);
+  const buddyOf = (id) => ASSISTANTS.find((a) => a.id === id) || null;
+  const setDream = (id, patch) => update((s) => ({ dreams: s.dreams.map((d) => (d.id === id ? { ...d, ...patch } : d)) }));
+  const begin = () => update((s) => ({ welcomed: true, startedAt: s.startedAt || Date.now(), dreams: s.dreams || [], dayShift: s.dayShift || 0 }));
 
-  const assistant = ASSISTANTS.find((a) => a.id === st?.assistant);
-  const role = st?.role || "child";
-  const days = st?.days || [];
+  // 임시 꿈 도착: '만드는 중'인 꿈은 보낸 지 TEMP_DREAM_MS가 지나면 저장된 꿈으로 도착한다 (temp: true 표시).
+  // 실제 생성을 연결하면 이 부분을 서버 호출로 바꾼다.
+  const brewingKey = dreams.filter((d) => d.status === "brewing").map((d) => d.id).join(",");
+  useEffect(() => {
+    if (!brewingKey) return;
+    const timers = dreams
+      .map((d, k) => ({ d, k }))
+      .filter(({ d }) => d.status === "brewing")
+      .map(({ d, k }) =>
+        setTimeout(
+          () => {
+            setDream(d.id, { status: "arrived", temp: true, nightmare: demoDreamFor(role, k) });
+            sfx("ding");
+          },
+          Math.max(0, (d.sentAt || 0) + TEMP_DREAM_MS - Date.now()),
+        ),
+      );
+    return () => timers.forEach(clearTimeout);
+  }, [brewingKey]);
+
+  // 처음 들어온 날이 1일째가 된다
+  useEffect(() => {
+    if (!initial?.startedAt) begin();
+  }, []);
+
+  // 배경음은 재료 모으기와 책 읽기에서만
+  useEffect(() => {
+    ambient(screen === "chat" || screen === "read");
+  }, [screen]);
+  useEffect(() => () => ambient(false), []);
 
   let body;
-  if (screen === "welcome") body = <Welcome onNext={() => setScreen("who")} />;
-  else if (screen === "who")
-    body = (
-      <Who
-        onDone={(role, age) => {
-          update({ role, age: role === "child" ? age : null, band: role === "child" ? bandForAge(age) : "parent", days: [] });
-          setScreen("pick");
-        }}
-      />
-    );
-  else if (screen === "pick")
+  if (screen === "pick")
     body = (
       <Pick
         role={role}
+        first={!dreams.length}
+        initial={buddyId}
+        onBack={() => setScreen("home")}
         onDone={(id) => {
-          update({ assistant: id, startedAt: Date.now() });
-          setScreen("shelf");
+          setBuddyId(id);
+          setScreen("chat");
         }}
       />
     );
@@ -53,47 +296,47 @@ export default function WebApp() {
     body = (
       <Chat
         role={role}
-        assistant={assistant}
-        day={days.length + 1}
-        onCancel={() => setScreen("shelf")}
+        assistant={buddyOf(buddyId)}
+        day={today}
+        nth={dreams.filter((d) => d.day === today).length + 1}
+        onCancel={() => setScreen("home")}
         onDone={(input, ingredients, photo) => {
-          update((s) => ({ days: [...(s.days || []), { day: (s.days || []).length + 1, input, ingredients, photo, status: "brewing", sentAt: Date.now() }] }));
-          setScreen("shelf");
+          const id = `d${Date.now().toString(36)}`;
+          update((s) => ({ dreams: [...(s.dreams || []), { id, day: today, assistant: buddyId, input, ingredients, photo, status: "brewing", sentAt: Date.now() }] }));
+          setScreen("home");
         }}
       />
     );
-  else if (screen === "read" && openDay != null)
+  else if (screen === "read" && dreams.some((d) => d.id === openId)) {
+    const k = dreams.findIndex((d) => d.id === openId);
     body = (
       <Book
         role={role}
-        assistant={assistant}
-        entry={days[openDay]}
-        spine={SPINES[openDay % SPINES.length]}
-        onClose={() => setScreen("shelf")}
-        onWhatIf={(whatIf) => update((s) => ({ days: s.days.map((d, i) => (i === openDay ? { ...d, whatIf, status: "shelved" } : d)) }))}
+        assistant={buddyOf(dreams[k].assistant) || buddyOf(st?.assistant) || ASSISTANTS[0]}
+        entry={dreams[k]}
+        spine={SPINES[k % SPINES.length]}
+        onClose={() => setScreen("home")}
+        onWhatIf={(whatIf) => setDream(openId, { whatIf, status: "shelved" })}
       />
     );
-  else
+  } else
     body = (
-      <Shelf
+      <Home
         role={role}
-        assistant={assistant}
-        days={days}
-        onTonight={() => setScreen("chat")}
-        onArrive={(i) => update((s) => ({ days: s.days.map((d, j) => (j === i ? { ...d, status: "arrived", nightmare: demoDreamFor(role, i) } : d)) }))}
-        onOpen={(i) => {
-          setOpenDay(i);
+        name={name}
+        dreams={dreams}
+        day={day}
+        saveStatus={saveStatus}
+        onMake={() => setScreen("pick")}
+        onOpen={(id) => {
+          setOpenId(id);
           setScreen("read");
         }}
-        onReset={reset}
       />
     );
 
-  return (
-    <div className={`wa ${role === "parent" ? "wa-parent" : ""}`}>
-      <div className="wa-phone">{body}</div>
-    </div>
-  );
+  // 보호자는 같은 구조에 조금 차분한 색 (.wa-parent가 색 변수를 바꾼다)
+  return <div className={role === "parent" ? "wa-parent" : ""} style={{ display: "contents" }}>{body}</div>;
 }
 
 /* ── 조수 그림 (단순 도형) ───────────────────────────── */
@@ -138,214 +381,214 @@ export function Buddy({ id, size = 56, sleepy = false }) {
   );
 }
 
-/* ── 시작 ───────────────────────────────────────────── */
-function Welcome({ onNext }) {
-  return (
-    <div className="wa-screen wa-night center">
-      <div className="stars" />
-      <div className="wa-moon" />
-      <h1 className="wa-logo">nightm<b>AI</b>re</h1>
-      <p className="wa-lede">
-        일주일 동안, 오늘 있었던 AI 이야기로
-        <br />
-        악몽 동화책을 한 권씩 만들어요.
-      </p>
-      <p className="wa-sub">악몽은 미래의 예언이 아니라 상상이에요.
-        <br />그리고 나중에 다시 바꿔 볼 수 있어요.</p>
-      <button className="wa-btn glow" onClick={onNext}>시작하기</button>
-    </div>
-  );
-}
-
-function Who({ onDone }) {
-  const [role, setRole] = useState(null);
-  const [age, setAge] = useState("");
-  return (
-    <div className="wa-screen wa-night">
-      <div className="stars" />
-      <h2 className="wa-h">누가 쓰나요?</h2>
-      <div className="wa-who">
-        <button className={`who-card ${role === "child" ? "on" : ""}`} onClick={() => setRole("child")}>
-          <b>나는 아이예요</b>
-          <span>오늘 내가 AI를 쓴 이야기</span>
-        </button>
-        <button className={`who-card ${role === "parent" ? "on" : ""}`} onClick={() => setRole("parent")}>
-          <b>저는 보호자예요</b>
-          <span>아이가 AI를 쓰는 모습에 대한 생각</span>
-        </button>
-      </div>
-      {role === "child" && (
-        <label className="age">
-          몇 살이야?
-          <div className="age-row">
-            {[7, 8, 9, 10, 11, 12, 13, 14, 15].map((n) => (
-              <button key={n} className={Number(age) === n ? "on" : ""} onClick={() => setAge(n)}>{n}</button>
-            ))}
-          </div>
-        </label>
-      )}
-      <p className="wa-note">부모와 아이는 각자 자기 기기에서 따로 써요. 서로의 기록은 보이지 않아요.</p>
-      <button className="wa-btn glow" disabled={!role || (role === "child" && !age)} onClick={() => onDone(role, age)}>다음</button>
-    </div>
-  );
-}
-
-function Pick({ role, onDone }) {
-  const [id, setId] = useState(null);
+// 꿈을 만들 때마다 이번 꿈을 같이 만들 조수를 고른다
+function Pick({ role, first, initial, onBack, onDone }) {
+  const [id, setId] = useState(initial);
   const a = ASSISTANTS.find((x) => x.id === id);
+  const p = role === "parent";
   return (
     <div className="wa-screen wa-night">
       <div className="stars" />
-      <h2 className="wa-h">{role === "parent" ? "함께할 꿈 조수를 골라 주세요" : "나랑 팀을 맺을 꿈 조수를 골라 줘"}</h2>
-      <p className="wa-sub left">조수가 매일 밤 오늘 이야기를 물어보고, 꿈 공장에 재료를 전해 줘요.</p>
+      <BackButton className="back-home" onClick={onBack} />
+      <h2 className="wa-h">{p ? "이번 꿈은 어느 조수와 만들까요?" : "이번 꿈은 누구랑 만들까?"}</h2>
+      <p className="wa-sub left">
+        {first
+          ? p ? "조수가 오늘 이야기를 물어보고, 꿈 공장에 재료를 전해 줘요. 꿈을 만들 때마다 다른 조수를 고를 수 있어요." : "조수가 오늘 이야기를 물어보고 꿈 공장에 재료를 전해 줘. 꿈을 만들 때마다 다른 조수를 골라도 돼."
+          : p ? "꿈마다 다른 조수를 고를 수 있어요." : "꿈마다 다른 조수랑 만들 수 있어."}
+      </p>
       <div className="pick">
         {ASSISTANTS.map((x) => (
-          <button key={x.id} className={`pick-card ${id === x.id ? "on" : ""}`} onClick={() => setId(x.id)} style={{ "--c": x.color }}>
+          <button key={x.id} data-sfx="pick" className={`pick-card ${id === x.id ? "on" : ""}`} onClick={() => setId(x.id)} style={{ "--c": x.color }}>
             <Buddy id={x.id} size={72} sleepy={id !== x.id} />
             <b>{x.name}</b>
             <span>{x.kind}</span>
           </button>
         ))}
       </div>
-      <div className="pick-say">{a ? <>“{a.line} 잘 부탁해!”</> : " "}</div>
+      {a ? (
+        <div className="pick-info" key={a.id} style={{ "--c": a.color }}>
+          <div className="pick-say">“{a.line}”</div>
+          <div className="pick-tags">{a.tags.map((t) => <span key={t}>{t}</span>)}</div>
+          <p className="pick-about">{a.about[p ? 1 : 0]}</p>
+        </div>
+      ) : (
+        <p className="pick-hint">{p ? "조수를 누르면 어떤 말투인지 볼 수 있어요." : "조수를 누르면 어떤 말투인지 볼 수 있어."}</p>
+      )}
       <button className="wa-btn glow" disabled={!id} onClick={() => onDone(id)}>
-        {a ? `${a.with} 팀 맺기` : "조수를 골라 주세요"}
+        {a ? `${a.with} 꿈 만들기` : "조수를 골라 주세요"}
       </button>
     </div>
   );
 }
 
-/* ── 꿈 책장 (홈) ───────────────────────────────────── */
-function Shelf({ role, assistant, days, onTonight, onArrive, onOpen, onReset }) {
-  const today = days.length + 1;
-  const brewing = days.findIndex((d) => d.status === "brewing");
-  const unread = days.findIndex((d) => d.status === "arrived");
-  const done = days.length >= DAYS && brewing < 0 && unread < 0;
-  const p = role === "parent";
-  const slots = Array.from({ length: DAYS }, (_, i) => days[i]);
+/* ── 홈: 지금까지 만든 꿈 목록 ─────────────────────────
+   날짜별로 묶어 최근 것부터 보여 주고, 아래에 늘 '꿈 만들기' 버튼이 있다 (하루 한 권 이상, 몇 권이든).
+   위쪽 7칸은 날짜별로 꿈을 만들었는지 보여 준다. */
+const STATUS = {
+  brewing: ["만드는 중", "꿈 공장에서 만들고 있어요"],
+  arrived: ["새 꿈 도착", "눌러서 읽어 보세요"],
+  shelved: ["읽음", ""],
+};
 
-  let say, action;
-  if (unread >= 0) {
-    say = p ? `${unread + 1}일째 꿈이 도착했어요.` : `${unread + 1}일째 꿈이 도착했어! 같이 읽어 보자.`;
-    action = <button className="wa-btn" onClick={() => onOpen(unread)}>꿈 동화책 펼치기</button>;
-  } else if (brewing >= 0) {
-    say = p ? "꿈 공장에서 이야기를 만드는 중이에요. 내일 아침에 도착해요." : "꿈 공장에서 네 꿈을 만드는 중이야. 내일 아침에 도착할 거야.";
-    action = (
-      <button className="wa-btn ghost" onClick={() => onArrive(brewing)}>
-        꿈 도착시키기 <small>데모</small>
-      </button>
-    );
-  } else if (done) {
-    say = p ? "일주일 동안 고맙습니다. 가족 모임에서 이 책들을 함께 펼쳐 봐요." : "일주일 동안 책장이 꽉 찼어! 가족 모임 때 같이 펼쳐 보자.";
-  } else {
-    say = p ? `${today}일째 밤이에요. 오늘 이야기를 들려주세요.` : today === 1 ? "첫 번째 밤이야! 오늘 있었던 AI 이야기를 들려줄래?" : `${today}일째 밤이야. 오늘은 어떤 일이 있었어?`;
-    action = <button className="wa-btn glow" onClick={onTonight}>오늘 밤 꿈 재료 모으기</button>;
-  }
+// 일주일을 별자리처럼 보여 준다: 하루가 별 하나, 꿈을 만든 날은 밝은 별(숫자는 만든 꿈 수), 오늘은 고리가 반짝인다.
+const SKY_Y = [36, 22, 32, 16, 28, 18, 34];
+function WeekSky({ dreams, today, over }) {
+  const pts = SKY_Y.map((y, k) => [24 + k * 48, y]);
+  const upto = over ? DAYS : today;
+  const line = (a) => a.map(([x, y]) => `${x},${y}`).join(" ");
+  return (
+    <svg className="sky" viewBox="0 0 336 72" role="img" aria-label="날짜별로 만든 꿈">
+      <polyline className="sky-line" points={line(pts)} />
+      {upto > 1 && <polyline className="sky-line done" points={line(pts.slice(0, upto))} />}
+      {pts.map(([x, y], k) => {
+        const d = k + 1;
+        const n = dreams.filter((v) => v.day === d).length;
+        const isToday = d === today && !over;
+        return (
+          <g key={d} className={`sky-day ${n ? "on" : ""} ${isToday ? "today" : ""} ${d > upto ? "later" : ""}`}>
+            {isToday && <circle className="sky-halo" cx={x} cy={y} r="15" />}
+            <circle className="sky-dot" cx={x} cy={y} r={n ? 10.5 : isToday ? 8 : d > upto ? 3 : 5} />
+            {n > 0 && <text className="sky-n" x={x} y={y + 4}>{n}</text>}
+            <text className="sky-label" x={x} y="66">{isToday ? "오늘" : `${d}일`}</text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function Home({ role, name, dreams, day, saveStatus, onMake, onOpen }) {
+  const p = role === "parent";
+  const over = day > DAYS;
+  const today = Math.min(day, DAYS);
+  const todayCount = dreams.filter((d) => d.day === today).length;
+  const days = [...new Set(dreams.map((d) => d.day))].sort((a, b) => b - a);
+
+  let hint;
+  if (over) hint = p ? "일주일 동안 함께해 주셔서 고맙습니다." : dreams.length > 1 ? `일주일 동안 꿈을 ${dreams.length}개나 만들었어!` : "일주일 동안 함께해 줘서 고마워!";
+  else if (!todayCount) hint = p ? "오늘의 꿈을 아직 만들지 않았어요." : "오늘 꿈을 아직 안 만들었어.";
+  else hint = p ? "다른 이야기가 떠오르면 하나 더 만들 수 있어요." : "다른 이야기가 있으면 하나 더 만들자!";
 
   return (
-    <div className="wa-screen wa-room">
-      <header className="room-top">
-        <div>
-          <div className="room-kicker">{p ? "보호자" : "나의"} 꿈 책장</div>
-          <div className="room-day">{Math.min(days.length, DAYS)} / {DAYS}권</div>
+    <div className="wa-screen wa-home">
+      <header className="home-top">
+        <div className="home-meta">
+          <span className="home-pill">{over ? "7일 완료" : `7일 중 ${today}일째`}</span>
+          <span className="home-count">꿈 {dreams.length}개</span>
+          {saveStatus === "error" && <span className="save-err">저장 안 됨, 인터넷 확인</span>}
         </div>
-        <button className="link" onClick={onReset}>처음부터</button>
+        <h1 className="home-title">{p ? `${name} 님의` : `${name}의`} 꿈</h1>
+        <WeekSky dreams={dreams} today={today} over={over} />
       </header>
 
-      <div className="shelf">
-        {[0, 1].map((row) => (
-          <div key={row} className="shelf-row">
-            {slots.slice(row * 4, row * 4 + 4).map((d, k) => {
-              const i = row * 4 + k;
-              if (!d) return <div key={i} className={`wa-bk empty ${i === days.length && brewing < 0 && unread < 0 ? "next" : ""}`}><span>{i + 1}</span></div>;
-              if (d.status === "brewing") return <div key={i} className="wa-bk brewing"><span className="zz">z z</span></div>;
-              return (
-                <button key={i} className={`wa-bk ${d.status === "arrived" ? "new" : ""}`} style={{ "--spine": SPINES[i % SPINES.length] }} onClick={() => onOpen(i)}>
-                  <span className="spine-title">{d.nightmare?.title}</span>
-                  <span className="spine-day">{i + 1}</span>
-                </button>
-              );
-            })}
-            <div className="plank" />
+      <div className="home-list">
+        {!dreams.length && (
+          <div className="empty">
+            <div className="empty-moon" />
+            <p>{p ? "아직 만든 꿈이 없어요." : "아직 만든 꿈이 없어."}</p>
+            <p className="wa-muted">{p ? "아래 버튼을 눌러 첫 꿈을 만들어 보세요." : "아래 버튼을 눌러서 첫 꿈을 만들어 보자!"}</p>
           </div>
+        )}
+        {days.map((d) => (
+          <section key={d} className="day-group">
+            <h3>{d === today && !over ? `오늘 · ${d}일째` : `${d}일째`}</h3>
+            {dreams
+              .map((x, i) => ({ x, i }))
+              .filter(({ x }) => x.day === d)
+              .reverse()
+              .map(({ x, i }) => {
+                const [label, sub] = STATUS[x.status] || [x.status, ""];
+                const b = ASSISTANTS.find((a) => a.id === x.assistant);
+                const clickable = x.status !== "brewing";
+                const Tag = clickable ? "button" : "div";
+                return (
+                  <Tag key={x.id} className={`dream-card ${x.status}`} style={{ "--spine": SPINES[i % SPINES.length] }} onClick={clickable ? () => onOpen(x.id) : undefined}>
+                    <span className="mini-book">{x.status === "brewing" ? <span className="zz">z</span> : null}</span>
+                    <span className="dc-body">
+                      <b>{x.nightmare?.title || (p ? "꿈을 만드는 중이에요" : "꿈을 만드는 중")}</b>
+                      <small>
+                        <em className={`st ${x.status}`}>{label}</em>
+                        {x.status === "shelved" && x.whatIf ? ` · 위험하다고 느낌: ${x.whatIf.danger}` : sub ? ` · ${sub}` : ""}
+                      </small>
+                    </span>
+                    {b && <span className="dc-buddy" title={`${b.name}와 만든 꿈`}><Buddy id={b.id} size={30} sleepy={x.status === "brewing"} /></span>}
+                  </Tag>
+                );
+              })}
+          </section>
         ))}
       </div>
 
-      <div className="buddy-say">
-        <Buddy id={assistant?.id} size={60} sleepy={brewing >= 0} />
-        <div className="wa-bubble">
-          <b>{assistant?.name}</b>
-          {say}
-        </div>
+      <div className="home-bottom">
+        <p className="home-hint">{hint}</p>
+        {!over && <button className="wa-btn glow full" onClick={onMake}>꿈 만들기</button>}
       </div>
-      {action && <div className="room-action">{action}</div>}
     </div>
   );
 }
 
 /* ── 밤 대화 ────────────────────────────────────────── */
-function Chat({ role, assistant, day, onCancel, onDone }) {
+// 채팅 대신 게임의 대화 장면처럼: 밤 배경 가운데 조수가 있고, 아래 대사 상자에 질문이 하나씩 나온다.
+// 답하면 재료 카드가 병으로 날아가 쌓이고, 다 모으면 병을 꿈 공장으로 보낸다.
+// 지나간 답은 '수첩'에서 다시 볼 수 있다. 점수·시간 제한 같은 보상 요소는 넣지 않는다 (답을 서두르지 않게).
+function Chat({ role, assistant, day, nth, onCancel, onDone }) {
   const steps = SCRIPT[role];
+  const p = role === "parent";
+  const tone = voice(assistant?.id, role); // 조수별 인사·맞장구·마무리
   const [i, setI] = useState(0);
-  const [log, setLog] = useState([]);
   const [text, setText] = useState("");
   const [answers, setAnswers] = useState({});
   const [photo, setPhoto] = useState(null); // { name, url }
-  const [typing, setTyping] = useState(true);
+  const [thinking, setThinking] = useState(true); // 조수가 받아 적는 중 (다음 대사 전)
   const [finished, setFinished] = useState(false);
-  const endRef = useRef(null);
+  const [react, setReact] = useState(""); // 방금 답에 대한 맞장구
+  const [card, setCard] = useState(null); // 병으로 날아가는 재료 카드 { k, text }
+  const [book, setBook] = useState(false); // 수첩 보기
+  const [sending, setSending] = useState(false);
   const fileRef = useRef(null);
+  const stageRef = useRef(null);
+  const potRef = useRef(null);
   const composing = useRef(false);
   const step = steps[i];
 
-  // 조수 말 한 줄씩 등장
+  // 답한 뒤 잠깐 받아 적고 다음 대사로
   useEffect(() => {
-    if (finished || !step) return;
-    setTyping(true);
-    const t = setTimeout(() => {
-      setLog((l) => [...l, ...step.say.map((s) => ({ who: "bot", text: s }))]);
-      setTyping(false);
-    }, i === 0 ? 500 : 650);
+    setThinking(true);
+    const t = setTimeout(() => setThinking(false), i === 0 && !finished ? 500 : 1250);
     return () => clearTimeout(t);
   }, [i, finished]);
 
-  useEffect(() => {
-    // 새 브라우저에서는 scrollIntoView가 Promise를 돌려주므로 effect에서 값을 반환하지 않는다
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [log, typing]);
-
-  function answer(value, { skip = false } = {}) {
+  function answer(value, { skip = false, react: say } = {}) {
     const v = skip ? "" : value.trim();
-    if (!skip && !v) return;
+    if (thinking || (!skip && !v)) return;
     const next = { ...answers, [step.key]: v };
     setAnswers(next);
-    setLog((l) => [...l, { who: "me", text: skip ? "(넘어갈게)" : v }]);
     setText("");
-    if (i + 1 < steps.length) {
-      setLog((l) => [...l, { who: "bot", text: ack(role, i), small: true }]);
-      setI(i + 1);
-    } else {
-      setFinished(true);
-      setTyping(true);
-      setTimeout(() => {
-        setLog((l) => [...l, ...OUTRO[role].map((s) => ({ who: "bot", text: s }))]);
-        setTyping(false);
-      }, 600);
-    }
+    setReact(say || tone.ack(i));
+    sfx("tap");
+    if (!skip) drop(v);
+    if (i + 1 < steps.length) setI(i + 1);
+    else setFinished(true);
   }
 
-  function addChip(c) {
-    if (step.choiceOnly) return answer(c);
-    setText((t) => (t.trim() ? `${t.trim()} ${c}` : c));
+  // 답이 재료가 되어 병에 담긴다: 답이 적힌 쪽지가 빛 방울로 오므라들고, 포물선으로 날아 병 입구로 떨어진다.
+  // 병의 실제 위치를 재서 그리로 보낸다 (화면 크기·키보드에 따라 병 위치가 달라지므로).
+  function drop(textValue) {
+    const st = stageRef.current?.getBoundingClientRect();
+    const pt = potRef.current?.getBoundingClientRect();
+    if (!st || !pt) return;
+    const x0 = st.width / 2;
+    const y0 = st.height - 8;
+    setCard({ k: i, text: textValue, x0, y0, dx: pt.left - st.left + pt.width / 2 - x0, dy: pt.top - st.top + 4 - y0 });
+    setTimeout(() => sfx("plop"), 820); // 병에 떨어지는 순간
   }
 
   function onPhoto(e) {
     const f = e.target.files?.[0];
     if (!f) return;
-    const url = URL.createObjectURL(f);
-    setPhoto({ name: f.name, url });
-    setLog((l) => [...l, { who: "me", photo: url }, { who: "bot", text: role === "parent" ? "화면을 받았어요. 이 사진은 꿈 재료로만 참고하고 저장하지 않아요." : "화면 고마워! 사진은 꿈 재료로만 보고 저장하지 않을게.", small: true }]);
+    setPhoto({ name: f.name, url: URL.createObjectURL(f) });
     e.target.value = "";
+    answer(p ? "사진 1장 붙였어요" : "사진 1장 붙였어", { react: tone.photo }); // 사진을 고르면 바로 다음 질문으로
   }
 
   function send() {
@@ -354,61 +597,90 @@ function Chat({ role, assistant, day, onCancel, onDone }) {
     for (const [k, v] of Object.entries(answers)) {
       if (k === "ingredient.secret") ingredients.secret = v;
       else if (k === "ingredient.spooky") ingredients.spooky = v === steps.find((x) => x.key === k).chips[1] ? "spooky" : "mild";
-      else input[k] = v;
+      else if (k !== "photo") input[k] = v; // 사진 질문은 파이프라인 입력이 아니다
     }
-    onDone(input, ingredients, photo ? { attached: true, name: photo.name } : null);
+    setSending(true); // 병이 꿈 공장으로 날아간다
+    sfx("whoosh");
+    setTimeout(() => onDone(input, ingredients, photo ? { attached: true, name: photo.name } : null), 1100);
   }
 
   const filled = Object.keys(answers).length;
+  const lines = finished ? tone.outro : [...(i === 0 ? tone.hello : []), ...step.say];
+  const noted = steps.filter((x) => x.key in answers);
+
   return (
-    <div className="wa-screen wa-chat">
+    <div className={`wa-screen wa-chat ${sending ? "sending" : ""}`} style={{ "--c": assistant?.color }}>
+      <div className="stars" />
       <header className="chat-top">
-        <button className="link" onClick={() => confirm("대화를 그만둘까요? 지금까지 답한 내용은 저장되지 않아요.") && onCancel()}>← 책장</button>
-        <div className="chat-title">
-          <Buddy id={assistant?.id} size={30} />
-          {assistant?.name} · {day}일째 밤
-        </div>
-        <div className="jar" title="모은 재료">
-          <div className="jar-fill" style={{ height: `${(filled / steps.length) * 100}%` }} />
-        </div>
+        <BackButton onClick={() => confirm("대화를 그만둘까요? 지금까지 답한 내용은 저장되지 않아요.") && onCancel()} />
+        <div className="chat-title">{day}일째{nth > 1 ? ` · ${nth}번째 꿈` : ""}</div>
+        <button className="nb-btn" disabled={!noted.length} onClick={() => setBook(true)}>수첩 {noted.length || ""}</button>
       </header>
 
-      <div className="chat-log">
-        {log.map((m, k) => (
-          <div key={k} className={`msg ${m.who} ${m.small ? "small" : ""}`}>
-            {m.photo ? <img src={m.photo} alt="첨부한 AI 화면" /> : m.text}
+      <div className="stage" ref={stageRef}>
+        {/* 질문마다 가운데에 뜨는 그림 (조수의 생각 풍선) */}
+        <div className="qart-area">
+          {!finished && !thinking && step && (
+            <div className="qart" key={step.key}>
+              <QuestionArt k={step.key} />
+              <i /><i />
+            </div>
+          )}
+        </div>
+        <div className="stage-row">
+          <div className={`stage-buddy ${thinking ? "noting" : ""}`}>
+            <Buddy id={assistant?.id} size={116} />
           </div>
-        ))}
-        {typing && <div className="msg bot typing"><i /><i /><i /></div>}
-        <div ref={endRef} />
+          <div className="pot-wrap">
+            {photo && <img className="pot-photo" src={photo.url} alt="첨부한 AI 화면" />}
+            <div className={`pot ${filled ? "gulp" : ""}`} key={filled} ref={potRef} title="모은 꿈 재료">
+              <div className="pot-fill" style={{ height: `${(filled / steps.length) * 100}%` }} />
+            </div>
+            <small>재료 {filled}/{steps.length}</small>
+          </div>
+        </div>
+        {card && (
+          <div
+            key={card.k}
+            className="fly"
+            style={{ left: card.x0, top: card.y0, "--dx": `${card.dx}px`, "--dy": `${card.dy}px` }}
+            onAnimationEnd={(e) => e.target === e.currentTarget && setCard(null)}
+          >
+            <div className="fly-y">
+              <span className="fly-chip">{card.text}</span>
+              <i className="fly-orb" />
+            </div>
+          </div>
+        )}
       </div>
 
-      {finished ? (
-        !typing && (
-          <div className="chat-input">
-            <button className="wa-btn glow full" onClick={send}>꿈 공장에 재료 보내기</button>
-          </div>
-        )
-      ) : (
-        !typing && step && (
-          <div className="chat-input">
-            {step.chips && (
-              <div className="wa-chips">
-                {step.chips.map((c) => <button key={c} onClick={() => addChip(c)}>{c}</button>)}
-              </div>
-            )}
-            {step.photo && !photo && (
-              <button className="photo-btn" onClick={() => fileRef.current?.click()}>
-                AI 화면 사진 붙이기 <small>{role === "parent" ? "선택 · 이름이나 얼굴은 가려 주세요" : "안 해도 돼 · 이름이나 얼굴은 가려 줘"}</small>
-              </button>
-            )}
-            <input ref={fileRef} type="file" accept="image/*" hidden onChange={onPhoto} />
+      <div className="dlg-wrap">
+      <b className="dlg-name">{assistant?.name}</b>
+      <div className="dlg">
+        {react && <p key={`r${i}${react}`} className="dlg-react">{react}</p>}
+        {thinking ? (
+          <p className="dlg-dots"><i /><i /><i /></p>
+        ) : (
+          lines.map((l, k) => <p key={`${i}-${k}`} className="dlg-line" style={{ animationDelay: `${k * 0.35}s` }}>{l}</p>)
+        )}
+      </div>
+      </div>
+
+      {/* 아래 칸은 항상 같은 높이로 자리를 지킨다 (안의 내용이 바뀌어도 대화창과 무대가 위아래로 움직이지 않게) */}
+      <div className="chat-input">
+        {finished ? (
+          !thinking && <button className="wa-btn glow full" data-sfx="none" disabled={sending} onClick={send}>꿈 공장에 재료 보내기</button>
+        ) : (
+          // 글 쓰는 칸은 질문 사이에도 그대로 둔다 (지웠다 다시 만들면 휴대폰 키보드가 매번 내려갔다 올라온다)
+          step && (!thinking || !step.choiceOnly) && (
+          <>
             {!step.choiceOnly && (
               <div className="row">
                 <textarea
-                  rows={1}
+                  rows={2}
                   value={text}
-                  placeholder={role === "parent" ? "편하게 적어 주세요" : "여기에 적어 줘"}
+                  enterKeyHint="send"
+                  placeholder={step.key === "ingredient.secret" ? `예: ${step.chips.slice(0, 3).join(", ")}` : p ? "수첩에 편하게 적어 주세요" : "수첩에 적어 줘"}
                   onChange={(e) => setText(e.target.value)}
                   onCompositionStart={() => (composing.current = true)}
                   onCompositionEnd={() => (composing.current = false)}
@@ -419,12 +691,48 @@ function Chat({ role, assistant, day, onCancel, onDone }) {
                     }
                   }}
                 />
-                <button className="send" disabled={!text.trim()} onClick={() => answer(text)}>보내기</button>
+                {/* preventDefault: 버튼을 눌러도 글 칸의 포커스(키보드)를 유지 */}
+                <button className="send" data-sfx="none" disabled={thinking || !text.trim()} onMouseDown={(e) => e.preventDefault()} onClick={() => answer(text)}>재료 넣기</button>
               </div>
             )}
-            {step.optional && <button className="link skip" onClick={() => answer("", { skip: true })}>넘어가기</button>}
+            {/* 고르기만 하는 질문은 카드로. 글로 쓰는 질문에는 예시 답을 보여 주지 않는다 (답을 이끌지 않게) */}
+            {step.choiceOnly && !thinking && (
+              <div className="wa-chips cards">
+                {step.kind === "photo" ? (
+                  <>
+                    {/* 사진 질문: 첫 카드는 사진 고르기(고르면 넘어감), 둘째 카드는 사진 없이 넘어가기 */}
+                    <button onClick={() => fileRef.current?.click()}>{step.chips[0]}</button>
+                    <button data-sfx="none" onClick={() => answer("", { skip: true })}>{step.chips[1]}</button>
+                  </>
+                ) : (
+                  step.chips.map((c) => <button key={c} data-sfx="none" onClick={() => answer(c)}>{c}</button>)
+                )}
+              </div>
+            )}
+            <input ref={fileRef} type="file" accept="image/*" hidden onChange={onPhoto} />
+            {step.optional && !thinking && <button className="link skip" data-sfx="none" onClick={() => answer("", { skip: true })}>넘어가기</button>}
+          </>
+          )
+        )}
+      </div>
+
+      {book && (
+        <div className="nb" role="dialog" aria-label="재료 수첩">
+          <div className="nb-page">
+            <header>
+              <b>재료 수첩</b>
+              <button className="link" onClick={() => setBook(false)}>닫기</button>
+            </header>
+            <ol>
+              {noted.map((x) => (
+                <li key={x.key}>
+                  <small>{x.say[x.ask || 0]}</small>
+                  <p>{answers[x.key] || (p ? "(넘어갔어요)" : "(넘어갔어)")}</p>
+                </li>
+              ))}
+            </ol>
           </div>
-        )
+        </div>
       )}
     </div>
   );
@@ -446,14 +754,14 @@ function Book({ role, assistant, entry, spine, onClose, onWhatIf }) {
   return (
     <div className="wa-screen wa-book" style={{ "--spine": spine }}>
       <header className="book-top">
-        <button className="link" onClick={onClose}>← 책장</button>
+        <BackButton onClick={onClose} />
         <div className="dots">{pages.map((_, k) => <i key={k} className={k === p ? "on" : ""} />)}</div>
       </header>
 
       <div className={`page ${shelving ? "shelving" : ""}`} key={p}>
         {page === "cover" && (
           <div className="cover">
-            <div className="cover-day">{entry.day}일째 밤의 꿈</div>
+            <div className="cover-day">{entry.day}일째의 꿈</div>
             <h2>{n.title}</h2>
             <p className="cover-premise">{n.premise}</p>
             <p className="cover-rule"><b>이 꿈의 규칙</b>{n.rule}</p>
@@ -481,11 +789,11 @@ function Book({ role, assistant, entry, spine, onClose, onWhatIf }) {
 
       {page !== "whatif" && (
         <footer className="book-nav">
-          <button className="wa-btn ghost" disabled={p === 0} onClick={() => setP(p - 1)}>이전</button>
-          <button className="wa-btn" onClick={() => setP(p + 1)}>{pages[p + 1] === "whatif" ? "다 읽었어요" : "다음"}</button>
+          <button className="wa-btn ghost" data-sfx="page" disabled={p === 0} onClick={() => setP(p - 1)}>이전</button>
+          <button className="wa-btn" data-sfx="page" onClick={() => setP(p + 1)}>{pages[p + 1] === "whatif" ? "다 읽었어요" : "다음"}</button>
         </footer>
       )}
-      {last && <button className="link back-read" onClick={() => setP(p - 1)}>이야기 다시 보기</button>}
+      {last && <button className="link back-read" data-sfx="page" onClick={() => setP(p - 1)}>이야기 다시 보기</button>}
     </div>
   );
 }
@@ -520,7 +828,7 @@ function WhatIf({ role, assistant, initial, onSave }) {
         <div className="wa-bubble">{parent ? "정답은 없어요. 느낀 그대로 적어 주세요." : "정답은 없어! 느낀 대로 적어 줘."}</div>
       </div>
       <button className="wa-btn glow full" disabled={!danger || !real} onClick={() => onSave({ danger, why, real, realWhy, at: Date.now() })}>
-        책장에 꽂기
+        다 썼어요
       </button>
     </div>
   );

@@ -14,6 +14,7 @@ import { runPipeline, INPUT_FIELDS, PROFILES } from "./pipeline/index.mjs";
 import { VALIDATOR_CRITERIA } from "./pipeline/prompts.mjs";
 import { RISKS } from "./pipeline/policy.mjs";
 import pipelineExamples from "./pipeline/data/examples.json" with { type: "json" };
+import { findByCode, saveState, publicView } from "./study.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -226,6 +227,31 @@ app.post("/api/pipeline/run", requireCode, async (req, res) => {
     send({ type: "error", error: String(err.message || err) });
   }
   res.end();
+});
+
+// ── 참여 가족 (7일 연구) ──
+// 참여자: 개인 링크의 코드(x-participant 헤더)가 곧 열쇠다. 접속 코드(ACCESS_CODE)는 묻지 않는다.
+// 가족 등록은 아직 화면이 없다: scripts/add-family.mjs로 한다 (연구자 대시보드는 나중에).
+app.get("/api/study/me", async (req, res) => {
+  try {
+    const p = await findByCode(req.get("x-participant"));
+    if (!p) return res.status(404).json({ error: "unknown link" });
+    res.json(publicView(p));
+  } catch (err) {
+    console.error("[study] me failed:", err.message);
+    res.status(500).json({ error: String(err.message || err) });
+  }
+});
+
+app.put("/api/study/me/state", async (req, res) => {
+  try {
+    const r = await saveState(req.get("x-participant"), req.body?.state);
+    if (!r) return res.status(404).json({ error: "unknown link" });
+    res.json(r);
+  } catch (err) {
+    console.error("[study] save failed:", err.message);
+    res.status(500).json({ error: String(err.message || err) });
+  }
 });
 
 // 수집된 연구 데이터 내보내기 (교사/연구자 콘솔용)

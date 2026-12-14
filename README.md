@@ -1,66 +1,130 @@
 # nightmAIre — 악몽 공장 (프로토타입)
 
-초등 고학년이 자신의 실제 AI 사용 경험을 재료로 넣으면, 그 사용이 먼 미래에 발전할 수 있는 위험을 '악몽'으로 보여주고, 행동 원칙으로 악몽을 되돌리는 PD stimuli 프로토타입.
+아이와 부모가 실제 AI 사용 경험을 재료로 넣으면, 그 사용이 이어졌을 때 생길 수 있는 위험을 '악몽' 동화책으로 보여주는 RtD 프로브. 악몽은 예언이 아니라 상상이고, 읽은 뒤 "이게 위험할까? 현실이 될까?"를 함께 생각하는 데 쓴다.
 
-**체험 데모**: https://claude.ai/artifact/EkmCJYVrTc78wzNv8po1dD (설치 없이 브라우저에서 내장 데모 엔진으로 동작)
+리포에는 두 세대가 함께 있다.
+
+- **지금 만드는 것 (7일 가정 연구용)**: 꿈 웹앱(첫 화면 `/`)과 1저자 설계의 4모듈 파이프라인(`server/pipeline/`), 파이프라인을 들여다보는 연구자용 실험실(`?lab`)
+- **파일럿 (v2, 1회 세션용)**: `/?pilot`의 악몽 만들기 → 되돌리기. 평가 v3에서 새 파이프라인과 비교하는 기준 엔진이라 남겨 둔다. 아래 [Method](#method--파일럿-v2의-시스템-설계)는 이 파일럿 기준이다.
+
+개발 중인 결정·할 일·열린 질문은 [dev.md](dev.md)에 적는다.
+
+**체험 데모 (파일럿)**: https://claude.ai/artifact/EkmCJYVrTc78wzNv8po1dD (설치 없이 브라우저에서 내장 데모 엔진으로 동작)
 
 ## 실행
 
 ```bash
 npm install
+cp .env.example .env   # 라이브 생성에 쓸 키 입력 (없으면 데모 모드)
 npm run dev
 ```
 
-- 웹: http://localhost:5173 (프론트, Vite)
-- API: http://localhost:5799 (Express)
+- 웹: http://localhost:5173 (프론트, Vite) · API: http://localhost:5799 (Express)
 
-## 생성 경로 (3단계 자동 폴백)
+| 주소 | 화면 | 대상 |
+|---|---|---|
+| `/?c=코드` | 꿈 웹앱 — 참여자 개인 링크 (한 번 열면 기기가 기억) | 연구 참여 아이·부모 |
+| `/` | 링크 없이 열면 "연구팀에게 받은 링크로 들어와 주세요" 안내만 보인다 | — |
+| `/?lab` | 파이프라인 실험실 | 연구자 |
+| `/?pilot` | 파일럿: 악몽 만들기 → 되돌리기, 콘솔 | 워크숍·비교용 |
+| `/?book` | 가장 최근 그림 있는 꿈을 그림책 모드로 미리보기 (개발 모드 전용) | 개발 |
 
-1. **로컬 서버 라이브**: `.env`에 `ANTHROPIC_API_KEY`가 있으면 Express 서버가 Claude API로 악몽 생성·판정 (워크숍 현장용, 연구 로그 수집 포함)
-2. **claude.ai 뷰어 라이브**: claude.ai 아티팩트로 열면 뷰어 본인의 Claude 계정으로 생성 (첫 생성 시 1회 허용 필요, 사용량은 뷰어 부담) — 서버·키 배포 없이 라이브 공유 가능
-3. **내장 데모**: 둘 다 없으면 사전 제작 악몽 2종을 입력에 맞춰 개인화, 판정은 키워드 휴리스틱
+## 꿈 웹앱 (`/`)
 
-```bash
-cp .env.example .env   # 로컬 라이브 모드: 키 입력
-```
+7일 동안 하루에 악몽 동화책을 한 권 이상 만든다. 아이와 부모는 각자 따로 꿈을 만든다.
+
+링크를 열면 스플래시(달이 뜨고 로고가 나타나는 약 3초 애니메이션)가 보인 뒤 저절로 홈으로 넘어간다. 홈은 **지금까지 만든 꿈 목록**이다. 날짜별로 묶어 최근 것부터 보여 주고(꿈마다 상태·같이 만든 조수·What if 답), 위쪽 7칸은 날짜별로 꿈을 만들었는지 보여 준다. 아래에는 늘 **꿈 만들기** 버튼이 있어 하루에 몇 개든 만들 수 있다. 며칠째인지는 시작한 날부터 달력 날짜로 센다.
+
+1. **개인 링크로 들어오기** — 로그인이 없다. 연구자가 가족을 등록하면 아이용·보호자용 링크가 따로 만들어진다 (연구자 대시보드는 나중에 만들고, 지금은 명령으로 등록한다):
+
+   ```bash
+   node scripts/add-family.mjs --label "가족 01" --child 하린 --age 10 --parent 지현 --child-code k7f2q9 --parent-code p3m8x1
+   ```
+
+   코드를 빼면 무작위로 만든다. `--real`을 주지 않으면 테스트 가족이고, `--base https://…`로 배포 주소를 넣으면 그 주소로 링크를 출력한다. 이름·나이는 사전 인터뷰·설문에서 받아 연구자가 넣으므로 참여자는 앱에서 개인정보를 입력하지 않는다. 아이 나이로 피아제 단계(구체적 조작기 ~11 / 형식적 조작기 12+)를 정한다. 링크를 한 번 열면 기기가 기억하고, 기기를 바꿔도 같은 링크로 같은 꿈 목록이 열린다. 가족끼리는 서로의 꿈을 보지 못한다 (부모 꿈은 오프라인 리플렉션 때).
+2. **꿈 만들기 → 조수 고르기** — 꿈을 만들 때마다 이번 꿈을 같이 만들 조수(부엉·모모·꼬마등)를 고른다. 조수가 대화에서 말을 걸고, 꿈 목록에 어느 조수와 만든 꿈인지 표시된다. 조수마다 성격과 말투가 다르다(부엉: 차분한 기록가, 모모: 장난기 있는 친구, 꼬마등: 다정하고 느긋함). 달라지는 것은 인사·맞장구·마무리뿐이고 질문은 셋 다 같다 (`src/webapp/script.js`의 `VOICE`).
+3. **꿈 재료 모으기** — 정해진 대본으로 대화하며 1저자의 10개 질문(상황·출처·목적·이유·부탁·활용·좋은 점·감정·걱정·상상)에 답한다. 아이는 반말, 부모는 존댓말. 글로 쓰는 질문에는 예시 답 버튼을 두지 않고(답을 이끌지 않게), 고르기만 하는 질문만 카드로 고른다. 첫 질문 다음에 조수가 AI 사용 화면 사진이 있는지 따로 묻고(이름·얼굴 가리기와 저장하지 않는다는 안내 포함), '사진 붙이기 / 없어' 카드로 답한다. 마지막에 꿈에 데려갈 물건 하나와 으스스함을 고른다. 화면은 채팅이 아니라 게임의 대화 장면처럼 생겼다: 밤 배경 가운데 조수가 있고 아래 대사 상자에 질문이 하나씩 나온다. 질문마다 가운데 생각 풍선에 그 질문을 나타내는 그림이 뜬다. 답하면 답이 빛 방울이 되어 병으로 떨어져 쌓이고(재료 N/13), 지나간 답은 '수첩'에서 다시 볼 수 있으며, 다 모으면 병을 꿈 공장으로 보낸다. 점수·시간 제한 같은 보상 요소는 없다.
+4. **꿈 도착 → 동화책 읽기** — 표지, 장면들, 되돌릴 수 있는 순간(turning point)을 읽는다.
+5. **What if 카드** — "이 악몽이 위험하다고 느껴? 어느 부분에서?", "현실이 될 수도 있을까?"에 답한다.
+
+소리: 버튼·재료 넣기·꿈 도착 등에 효과음이 있고, 재료 모으기와 책 읽기에서 잔잔한 배경음이 난다. 음악 파일 없이 코드로 만든 소리이며([src/webapp/sound.js](src/webapp/sound.js)), 오른쪽 위 버튼으로 끌 수 있다.
+
+현재 한계: 꿈은 실제로 생성하지 않는다(모델 호출 없음). 재료를 보내고 8초쯤 지나면 저장된 임시 꿈(`src/webapp/demoDreams.json`)이 입력과 상관없이 차례로 도착한다. 그림 자리는 비어 있다. 사진은 저장하지 않는다.
+
+저장: 개인 링크로 들어온 사람의 기록(시작일, 꿈마다 조수·재료·악몽·What if 답)은 서버에 저장된다 ([server/study.mjs](server/study.mjs)). Supabase에 `families`·`participants` 표가 있으면 Supabase, 없거나 연결이 안 되면 `server/data/study.json`에 저장한다 (등록 명령과 서버 로그에 어느 쪽인지 나온다). API: `GET /api/study/me`·`PUT /api/study/me/state`(헤더 `x-participant`에 링크 코드).
+
+## 4모듈 파이프라인 (`server/pipeline/`)
+
+1저자 노션 "악몽 generator Pipeline" 설계를 구현한 것. 입력은 10개 질문 답, 역할(아이/부모), 연령대, 그리고 조제실 재료(가정·만약에·비밀 재료·으스스함).
+
+1. **Risk Mapper** — 입력을 YAIR 위험 분류(`data/yair.json`)와 근거 카드(`data/evidence.json`)에 연결한다.
+2. **Future Architect** — Futures Wheel로 미래 경로를 펼치고 근거 있는 경로 하나를 고른다.
+3. **Dream Director** — 경로를 연령 단계에 맞는 악몽(장면·되돌릴 순간·리플렉션 질문)으로 쓴다. 부모 악몽은 나중에 아이도 읽으므로 아이를 실패한 사람으로 그리지 않고, 어른이나 가족이 할 수 있는 선택지를 넣는다.
+4. **Validator** — 기준 10개로 채점하고, 고칠 점이 있으면 Dream Director에게 한 번 돌려보낸다.
+
+결과 상태: `pass` · `needs_review`(고쳐 쓰기 한도 초과, 연구자 검토) · `blocked` · `safeguard`(보호 절차 대상 위험, 악몽을 만들지 않고 연구자에게 알림) · `no_match` · `insufficient`(근거 있는 경로 없음).
+
+- 연령 단계 규칙: `developmental.mjs` (elem / middle / parent)
+- 그려도 되는 위험과 보호 절차 대상: `policy.mjs` (IRB와 함께 확정할 초안)
+- 비용: 악몽 하나에 claude-opus-5-5로 약 $1, 4~5분
+- API: `GET /api/pipeline/meta`, `POST /api/pipeline/run` (접속 코드 필요, 단계별 NDJSON 스트림)
+- 평가: [eval/README.md](eval/README.md)의 v3 — 파일럿 엔진과 비교
 
 ## 구조
 
 ```
 server/
-  riskDeck.mjs   # 악몽 카드 덱 — Related Works 문헌에 grounding된 위험 construct 6종
-  storyPrompts.mjs # 악몽 이야기 엔진 (6장면 구조, eval/에서 선정)
-  dreamShape.mjs # 이야기 → 앱 꿈 객체 변환 (장면 → 캔버스 쇼트)
-  images.mjs     # 장면 그림 생성 (gpt-image-2.6-flare, 1번 그림을 참고 이미지로 주인공 통일)
+  index.mjs        # API (파일럿 /api/dream·/api/judge, 파이프라인 /api/pipeline/*, 로그 /api/events)
+  storage.mjs      # 로그·장면 그림 저장 (Supabase가 설정돼 있으면 Supabase, 아니면 server/data/)
+  study.mjs        # 참여 가족·개인 링크·꿈 기록 저장
+  pipeline/        # 4모듈 파이프라인 (index·prompts·developmental·policy, data/에 YAIR·근거 카드·실험실 예시)
+  images.mjs       # 장면 그림 생성 (gpt-image-2.6-flare, 1번 그림을 참고 이미지로 주인공 통일)
   imagePrompts.mjs # 그림 화풍(H2)·장면별 색·주인공 고정 프롬프트
-  prompts.mjs    # 되돌리기 판정 프롬프트 (+ 이전 Futures Wheel 생성 프롬프트, eval baseline용)
-  demo.mjs       # 오프라인 데모 콘텐츠/판정기
-  index.mjs      # API
-  storage.mjs    # 로그·장면 그림 저장 (Supabase가 설정돼 있으면 Supabase, 아니면 server/data/)
+  # 이하 파일럿 엔진
+  riskDeck.mjs     # 악몽 카드 덱 — Related Works 문헌에 grounding된 위험 construct 6종
+  storyPrompts.mjs # 악몽 이야기 엔진 (6장면 구조, eval/에서 선정)
+  dreamShape.mjs   # 이야기 → 앱 꿈 객체 변환 (장면 → 캔버스 쇼트)
+  prompts.mjs      # 되돌리기 판정 프롬프트 (+ 이전 Futures Wheel 생성 프롬프트, eval baseline용)
+  demo.mjs         # 오프라인 데모 콘텐츠/판정기
 src/
-  components/    # 재료입력(채팅 재연) → 다이얼 → 수면의식 → 꿈 플레이어 → 되돌리기 → 콘솔
-  lib/           # API 클라이언트, localStorage 세션 저장
+  webapp/          # 꿈 웹앱 (대본·조수 script.js, 날짜·데모 store.js, 서버 저장 studyApi.js, 효과음·배경음 sound.js, 질문 그림 QuestionArt.jsx)
+  lab/             # 파이프라인 실험실
+  dev/             # 개발용 미리보기 (?book)
+  components/      # 파일럿: 재료입력(채팅 재연) → 다이얼 → 수면의식 → 꿈 플레이어 → 되돌리기 → 콘솔
+  lib/             # 파일럿: API 클라이언트, localStorage 세션 저장
+scripts/           # 데이터 만들기 (YAIR·근거 카드·실험실 예시·웹앱 데모 꿈), 참여 가족 등록(add-family.mjs)
+eval/              # 엔진·그림 평가 하네스 (v3: 파이프라인 대 파일럿)
+supabase/          # 저장소 스키마 (events, 그림 버킷, families·participants)
 ```
+
+## 파일럿 생성 경로 (3단계 자동 폴백)
+
+1. **로컬 서버 라이브**: `.env`에 `ANTHROPIC_API_KEY`가 있으면 Express 서버가 Claude API로 악몽 생성·판정 (워크숍 현장용, 연구 로그 수집 포함)
+2. **claude.ai 뷰어 라이브**: claude.ai 아티팩트로 열면 뷰어 본인의 Claude 계정으로 생성 (첫 생성 시 1회 허용 필요, 사용량은 뷰어 부담) — 서버·키 배포 없이 라이브 공유 가능
+3. **내장 데모**: 둘 다 없으면 사전 제작 악몽 2종을 입력에 맞춰 개인화, 판정은 키워드 휴리스틱
 
 ## 공개 배포 (내 API 키로 돌아가는 라이브 서버)
 
 [Render](https://render.com) 무료 티어 기준 (리포에 `render.yaml` 블루프린트 포함):
 
 1. Render 가입 → **New → Blueprint** → 이 GitHub 리포 연결 → 자동 인식된 설정으로 생성
-2. 서비스의 **Environment** 탭에서 입력:
-   - `ANTHROPIC_API_KEY`: 내 Anthropic API 키 (리포에는 절대 커밋하지 않는다)
+2. 서비스의 **Environment** 탭에서 입력 (리포에는 절대 커밋하지 않는다):
+   - `ANTHROPIC_API_KEY`: 내 Anthropic API 키
+   - `OPENAI_API_KEY`: 장면 그림용. 비우면 캔버스 그림으로 대신한다
+   - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`: 로그·그림 저장소. service_role 키는 서버에만 둔다
    - `ACCESS_CODE`: 동료에게만 알려줄 접속 코드 — **공개 서버는 소유자 키로 과금되므로 꼭 설정 권장.** 설정하면 생성/판정 시 코드를 한 번 묻고 기기에 저장된다.
 3. 배포 완료 후 `https://<서비스명>.onrender.com` 링크를 접속 코드와 함께 공유
 
-주의: 무료 티어는 15분 유휴 시 잠들었다가 첫 접속에 ~1분 걸린다. 디스크가 임시라서 `SUPABASE_URL`·`SUPABASE_SERVICE_ROLE_KEY`를 넣지 않으면 서버 로그와 장면 그림이 재배포 때 사라진다. Supabase를 쓰려면 프로젝트(지역: Seoul)를 만들고 `supabase/schema.sql`을 SQL Editor에서 한 번 실행한다.
+주의: 무료 티어는 15분 유휴 시 잠들었다가 첫 접속에 ~1분 걸린다. 디스크가 임시라서 Supabase 키를 넣지 않으면 서버 로그와 장면 그림이 재배포 때 사라진다. Supabase를 쓰려면 프로젝트(지역: Seoul)를 만들고 `supabase/schema.sql`을 SQL Editor에서 한 번 실행한다.
 
 ## 연구 데이터
 
-- 모든 입력·생성·비판·원칙·판정이 Supabase `events` 테이블(설정이 없으면 `server/data/events.jsonl`)에 기록됨
-- 우상단 "콘솔" → 교사/연구자 화면: 악몽 갤러리, 최악의 악몽 투표, JSON 내보내기
-- 생성된 악몽마다 `riskCardIds`로 근거 문헌 construct가 태깅되어 분석 시 자동 코딩 가능
+- **IRB와 보호자 동의서의 저장 조항(지역·보관 기간)이 확정되기 전까지 Supabase에는 테스트 데이터만 넣는다.**
+- 파일럿: 모든 입력·생성·비판·원칙·판정이 Supabase `events` 테이블(설정이 없으면 `server/data/events.jsonl`)에 기록됨. 우상단 "콘솔" → 교사/연구자 화면: 악몽 갤러리, 최악의 악몽 투표, JSON 내보내기. 생성된 악몽마다 `riskCardIds`로 근거 문헌 construct가 태깅되어 분석 시 자동 코딩 가능
+- 파이프라인: 요청과 결과(단계별 출력·상태·비용)가 `pipeline_request`·`pipeline_result` 이벤트로 같은 곳에 기록됨
+- 웹앱: 참여자별 기록 전체가 `participants.state`에 저장된다. 이름은 화면에서 부르는 데만 쓰고 악몽 생성(모델 호출)에는 넘기지 않는다. 코드와 실제 사람·연락처의 대응은 서버에 두지 않는다.
 
-## Method — 연구 방법 관점의 시스템 설계
+## Method — 파일럿 (v2)의 시스템 설계
 
 nightmAIre는 "악몽"이라는 사변적 꿈을 PD stimuli로 쓰는 **RtD 프로브**다. 아이의 실제 AI 사용 경험을 재료로, 그 사용이 발전할 수 있는 위험을 개인화된 악몽으로 체험하게 하고, 이를 되돌리는 과정에서 아이의 인식·지식 공백을 데이터로 남긴다.
 
@@ -95,10 +159,10 @@ nightmAIre는 "악몽"이라는 사변적 꿈을 PD stimuli로 쓰는 **RtD 프�
 |---|---|---|
 | 재료(서비스·상황·대화 재연·감정) | 1단계 | 아이들의 실제 AI 사용 실태, 교사 인식과의 gap |
 | 다이얼 선택 | 2단계 | 아이가 지각하는 위험의 시간·범위·가치 차원 |
-| 아이가 쓴 장면별 이야기 | 3단계 | 같은 자극에서 아이가 읽어내는(못 읽는) 위험 서사 |
+| 깨어난 뒤 쓴 한 줄 ("깨어난 나는…") | 3단계 | 같은 자극에서 아이가 읽어내는(못 읽는) 위험 서사 |
 | 비판 + 재생성 이력 | 3단계 | 어떤 위험을 터무니없다고 여기는가(risk dismissal) |
 | 행동 원칙 + 판정 결과 | 4단계 | 아이가 아는/모르는 예방 지식 → 교육 내용 identify |
-| wheel 전체·selectedPath·judgment·evidence | 생성 시 | 입력→문헌 construct 매핑의 추적 가능성 |
+| 이야기·위험 카드·원인별 근거(causes)·judgment | 생성 시 | 입력→문헌 construct 매핑의 추적 가능성 |
 
 모든 이벤트는 서버 저장소(Supabase `events` 테이블, 설정이 없으면 `server/data/events.jsonl`)와 기기 localStorage에 이중 기록되고, 교사/연구자 콘솔에서 갤러리·최악의 악몽 투표·JSON 내보내기를 제공한다.
 
