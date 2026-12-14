@@ -13,6 +13,7 @@ import "./webapp.css";
 const SPLASH_MS = 3000; // 앱을 열 때마다 보이는 첫 화면(스플래시)의 최소 시간
 // 임시: 실제 생성(모델 호출) 대신, 재료를 보내고 이만큼 지나면 저장된 꿈(demoDreams.json)이 도착한다. 토큰을 쓰지 않는다.
 const TEMP_DREAM_MS = 8000;
+const FLIP_MS = 720; // 책장 한 장 넘기는 시간 (webapp.css의 leaf-next / leaf-prev와 같게)
 
 // 휴대폰 키보드: 보이는 영역(visualViewport)만큼만 화면 높이를 잡고(--app-h), 많이 줄었으면 .kb를 붙여 무대를 작게 만든다.
 // iOS 사파리는 키보드가 다 올라온 뒤에야 크기를 알려 주고 그동안 페이지를 밀어 올려서, 그때 맞추면 화면이 한 번 튄다.
@@ -746,19 +747,27 @@ function Book({ role, assistant, entry, spine, onClose, onWhatIf }) {
   const tp = n.turningPoint;
   const pages = useMemo(() => ["cover", ...n.scenes.map((_, k) => k), "whatif"], [n]);
   const [p, setP] = useState(0);
+  const [flip, setFlip] = useState(null); // 넘기는 중: { from, to } (to > from이면 다음 장으로)
   const [shelving, setShelving] = useState(false);
-  const page = pages[p];
-  const last = p === pages.length - 1;
+  const swipe = useRef(null);
   const parent = role === "parent";
 
-  return (
-    <div className="wa-screen wa-book" style={{ "--spine": spine }}>
-      <header className="book-top">
-        <BackButton onClick={onClose} />
-        <div className="dots">{pages.map((_, k) => <i key={k} className={k === p ? "on" : ""} />)}</div>
-      </header>
+  // 책장을 넘긴다. 넘어가는 동안 두 장을 함께 그린다: 넘어가는 장(위)과 그 밑에 드러나는 장(아래).
+  const go = (to, sound) => {
+    if (flip || to < 0 || to >= pages.length || to === p) return;
+    if (sound) sfx("page");
+    setFlip({ from: p, to });
+    setTimeout(() => { setP(to); setFlip(null); }, FLIP_MS);
+  };
+  const forward = flip && flip.to > flip.from;
+  // 그릴 장들: 평소엔 지금 장 하나. 넘기는 중엔 [밑에 깔린 장, 넘어가는 장]
+  const shown = !flip ? [p] : forward ? [flip.to, flip.from] : [flip.from, flip.to];
+  const cur = flip ? flip.to : p;
 
-      <div className={`page ${shelving ? "shelving" : ""}`} key={p}>
+  const renderPage = (idx) => {
+    const page = pages[idx];
+    return (
+      <>
         {page === "cover" && (
           <div className="cover">
             <div className="cover-day">{entry.day}일째의 꿈</div>
@@ -785,15 +794,49 @@ function Book({ role, assistant, entry, spine, onClose, onWhatIf }) {
           </div>
         )}
         {page === "whatif" && <WhatIf role={role} assistant={assistant} initial={entry.whatIf} onSave={(w) => { onWhatIf(w); setShelving(true); setTimeout(onClose, 900); }} />}
+      </>
+    );
+  };
+
+  return (
+    <div className="wa-screen wa-book" style={{ "--spine": spine }}>
+      <header className="book-top">
+        <BackButton onClick={onClose} />
+        <div className="dots">{pages.map((_, k) => <i key={k} className={k === cur ? "on" : ""} />)}</div>
+      </header>
+
+      {/* 손가락으로 밀어서도 넘긴다: 왼쪽으로 밀면 다음 장, 오른쪽으로 밀면 이전 장 */}
+      <div
+        className="book-stage"
+        onPointerDown={(e) => { swipe.current = /^(TEXTAREA|INPUT|BUTTON)$/.test(e.target.tagName) ? null : { x: e.clientX, y: e.clientY }; }}
+        onPointerUp={(e) => {
+          const s0 = swipe.current;
+          swipe.current = null;
+          if (!s0) return;
+          const dx = e.clientX - s0.x;
+          if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(e.clientY - s0.y) * 1.5) return;
+          go(dx < 0 ? p + 1 : p - 1, true);
+        }}
+      >
+        {shown.map((idx, k) => {
+          const turning = flip && k === 1;
+          return (
+            <div key={idx} className={`leaf ${turning ? (forward ? "turn-next" : "turn-prev") : ""} ${flip && k === 0 ? (forward ? "under-next" : "under-prev") : ""}`}>
+              <div className={`page ${shelving ? "shelving" : ""}`}>{renderPage(idx)}</div>
+              <div className="leaf-back" />
+              <div className="leaf-shade" />
+            </div>
+          );
+        })}
       </div>
 
-      {page !== "whatif" && (
+      {pages[cur] !== "whatif" && (
         <footer className="book-nav">
-          <button className="wa-btn ghost" data-sfx="page" disabled={p === 0} onClick={() => setP(p - 1)}>이전</button>
-          <button className="wa-btn" data-sfx="page" onClick={() => setP(p + 1)}>{pages[p + 1] === "whatif" ? "다 읽었어요" : "다음"}</button>
+          <button className="wa-btn ghost" data-sfx="page" disabled={cur === 0 || !!flip} onClick={() => go(p - 1)}>이전</button>
+          <button className="wa-btn" data-sfx="page" disabled={!!flip} onClick={() => go(p + 1)}>{pages[cur + 1] === "whatif" ? "다 읽었어요" : "다음"}</button>
         </footer>
       )}
-      {last && <button className="link back-read" data-sfx="page" onClick={() => setP(p - 1)}>이야기 다시 보기</button>}
+      {pages[cur] === "whatif" && <button className="link back-read" data-sfx="page" disabled={!!flip} onClick={() => go(p - 1)}>이야기 다시 보기</button>}
     </div>
   );
 }
