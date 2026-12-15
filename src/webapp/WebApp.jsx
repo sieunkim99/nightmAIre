@@ -904,6 +904,18 @@ function Typed({ text, active, instant, onDone }) {
   );
 }
 
+// 장면 그림. 그림을 다 받고, 책장이 다 넘어온 뒤에 천천히 떠오른다(받는 도중 툭 나타나지 않게).
+function Pic({ src, alt, active }) {
+  const [loaded, setLoaded] = useState(false);
+  const [shown, setShown] = useState(false);
+  useEffect(() => { if (loaded && active) setShown(true); }, [loaded, active]);
+  return (
+    <div className={`illus pic ${shown ? "shown" : ""}`}>
+      <img src={src} alt={alt} draggable={false} ref={(el) => { if (el?.complete && el.naturalWidth) setLoaded(true); }} onLoad={() => setLoaded(true)} onError={() => setLoaded(true)} />
+    </div>
+  );
+}
+
 function Book({ role, assistant, entry, spine, onClose, onWhatIf }) {
   const n = entry.nightmare;
   const tp = n.turningPoint;
@@ -945,7 +957,7 @@ function Book({ role, assistant, entry, spine, onClose, onWhatIf }) {
         {typeof page === "number" && (
           <div className="scene">
             {n.scenes[page].img ? (
-              <div className="illus pic"><img src={n.scenes[page].img} alt={n.scenes[page].image || ""} draggable={false} /></div>
+              <Pic src={n.scenes[page].img} alt={n.scenes[page].image || ""} active={idx === p && !flip} />
             ) : (
               <div className="illus">
                 <span>그림 자리</span>
@@ -956,7 +968,10 @@ function Book({ role, assistant, entry, spine, onClose, onWhatIf }) {
             <Typed text={n.scenes[page].text} active={idx === p && !flip} instant={read.has(idx)} onDone={() => markRead(idx)} />
             {tp?.scene === page && read.has(idx) && (
               <div className="rewind">
-                <div className="rewind-h">⟲ 되감기 지점</div>
+                <div className="rewind-h">
+                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12a8 8 0 1 0 2.6-5.9" /><path d="M4 4.5v4.2h4.2" /></svg>
+                  되감기 지점
+                </div>
                 <p>{tp.moment}</p>
                 <p className="rewind-note">{parent ? "이 순간은 가족 모임에서 함께 다시 열어 봐요." : "이 순간은 나중에 가족이랑 같이 다시 열어 볼 거야."}</p>
               </div>

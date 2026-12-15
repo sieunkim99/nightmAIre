@@ -485,3 +485,19 @@
 .fly-chip { border: 1.5px solid var(--line); background: var(--paper); }
 .nb-page { background: var(--paper); border-top: 1.5px solid var(--line); border-radius: 22px 18px 0 0; }
 .nb-page li { border-bottom: 1.5px dashed var(--line); }
+.rewind-h { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.rewind-h svg { flex: none; }
+/* 장면 그림: 다 받은 뒤, 책장이 넘어온 뒤에 천천히 떠오른다 (Pic) */
+.illus.pic { opacity: 0; filter: blur(14px); transition: opacity 2.2s cubic-bezier(.4,0,.2,1) .15s, filter 2.6s cubic-bezier(.22,1,.36,1) .15s; }
+.illus.pic.shown { opacity: 1; filter: blur(0); }
+.illus.pic img { animation: none; transform: scale(1.06); transition: transform 9s cubic-bezier(.22,1,.36,1) .15s; }
+.illus.pic.shown img { transform: scale(1); }
+@media (prefers-reduced-motion: reduce) { .illus.pic { transition: opacity .4s; filter: none; } .illus.pic img { transition: none; transform: none; } }
+
+/* 기본 글꼴: 나눔스퀘어라운드 (네이버, OFL). 끝이 둥근 고딕이라 색연필 그림과 어울린다.
+   이야기·대사·제목은 고운돋움 그대로. 굵기는 400과 700만 받는다(500은 400으로 보인다).
+   배포 저장소에 버전 표시가 없어 커밋으로 고정했다. */
+@font-face { font-family: "NanumSquareRound"; font-weight: 400; font-style: normal; font-display: swap; src: local("NanumSquareRoundR"), url("https://cdn.jsdelivr.net/gh/innks/NanumSquareRound@1c6bf0ee5e0e17e2552311aac31ba157dcb805e8/NanumSquareRoundR.woff2") format("woff2"); }
+@font-face { font-family: "NanumSquareRound"; font-weight: 700; font-style: normal; font-display: swap; src: local("NanumSquareRoundB"), url("https://cdn.jsdelivr.net/gh/innks/NanumSquareRound@1c6bf0ee5e0e17e2552311aac31ba157dcb805e8/NanumSquareRoundB.woff2") format("woff2"); }
+.wa { font-family: "NanumSquareRound", "IBM Plex Sans KR", system-ui, sans-serif; }
+.wa b, .wa strong { font-weight: 700; }
