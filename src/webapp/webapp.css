@@ -593,3 +593,43 @@ button.bk:active { transform: translateY(-6px) rotate(-2deg); }
 /* 미래를 골라야 하는 책(choosing)도 새 꿈처럼 빛나게: 눌러야 다음으로 넘어가는 책이라 눈에 띄어야 한다 */
 .bk.choosing { box-shadow: inset 9px 0 0 rgba(0,0,0,.16), inset 10.5px 0 0 rgba(255,255,255,.14), 0 0 0 4px rgba(243,219,166,.30), 0 0 30px rgba(243,219,166,.85); animation: bk-bob 2.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .bk.choosing { animation: none; } }
+
+
+/* Optional dream-director rehearsal: existing night/storybook world, no network or real dream records. */
+.wa .director-intro{padding:22px 20px 18px;background:radial-gradient(ellipse at 50% 12%,#51446f 0,#28243e 48%,#171729 100%);color:#f6f0fb;gap:12px;overflow-y:auto;scrollbar-width:thin;}
+.director-top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-right:38px;min-height:26px}
+.director-kicker,.director-count{font-size:12px;letter-spacing:.02em;color:#e8d6a6}
+.director-progress{display:flex;gap:6px}
+.director-progress span{height:4px;border-radius:4px;flex:1;background:#625679}
+.director-progress span.done{background:#f0d49c}
+.director-content{display:grid;gap:9px;align-content:start;animation:director-in .25s ease-out}
+.director-buddy{display:flex;align-items:center;gap:8px;font-size:12px;color:#ddd0ef}
+.director-buddy svg{flex:none}
+.director-title{font-family:"Gowun Dodum",sans-serif;font-size:25px;line-height:1.3;font-weight:400;margin:0;color:#fff4d8}
+.director-title:focus{outline:none}
+.director-role{margin:0;font-size:17px;color:#f4dba4}
+.director-copy{font-size:14px;line-height:1.6;color:#eee6f5;margin:0;word-break:keep-all}
+.director-art{width:100%;max-height:160px;display:block}
+.director-note{display:grid;gap:5px;padding:12px 13px;border:1px dashed #a699c4;border-radius:15px;background:#ffffff0a;font-size:13px;line-height:1.5}
+.director-note b{color:#f3d9a5}
+.director-note small,.director-small{font-size:12px;color:#ddd1ec;line-height:1.5;margin:0}
+.director-choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.director-choice-grid.props{grid-template-columns:repeat(3,minmax(0,1fr))}
+.director-choice{min-height:60px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;padding:9px 7px;border:1.5px solid #8f80ab;border-radius:13px;background:#342c4a;color:#f8f0ff;font:inherit;font-size:13px;line-height:1.35;word-break:keep-all;cursor:pointer}
+.director-choice>span:first-child{color:#f2d59b;font-size:21px}
+.director-choice[aria-pressed=true]{border-color:#f5dca3;background:#514366;box-shadow:inset 0 0 0 1px #f5dca3}
+.director-choice:focus-visible,.director-link:focus-visible,.director-replay:focus-visible{outline:2px solid #fff1bd;outline-offset:3px}
+.director-futures{display:grid;gap:8px}
+.director-choice.future{flex-direction:row;text-align:left;justify-content:flex-start;align-items:center;padding:10px 12px;gap:11px}
+.director-choice.future>span:last-child{display:grid;gap:4px}
+.director-choice.future small{color:#e3d9f1;font-size:12px}
+.director-letter{min-width:32px;text-align:center}
+.director-story{background:#f8eed8;color:#40334c;border:1px solid #d2b78c;border-radius:13px;padding:13px 15px;display:grid;gap:6px}
+.director-story span{font-size:11px;color:#705a72}.director-story h2{font-family:"Gowun Dodum",sans-serif;font-size:19px;margin:0}.director-story p{margin:0;font-size:14px;line-height:1.5}.director-story .director-small{color:#705a72;font-size:12px}
+.director-actions{display:grid;gap:8px;margin-top:auto;padding-top:5px;flex-shrink:0}
+.director-nav{display:flex;align-items:center;justify-content:space-between;min-height:38px}
+.director-link,.director-replay{font:inherit;border:0;background:transparent;color:#f2e8ff;cursor:pointer;text-decoration:underline;text-underline-offset:3px;padding:9px 7px;font-size:12px}
+.director-replay{color:#f5e3bd;padding:4px 8px;border:1px solid #e7cfa98c;border-radius:12px;text-decoration:none;white-space:nowrap}
+@keyframes director-in{from{opacity:.4;transform:translateY(5px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.director-content{animation:none}}
+@media(max-height:660px){.director-intro{gap:8px!important;padding:16px!important}.director-art{max-height:110px}.director-title{font-size:22px}.director-buddy svg{width:42px;height:42px}.director-content{gap:7px}}

@@ -7,6 +7,7 @@ import { studyDay, DAYS, spineOf, mergeDreams, isDream } from "./store.js";
 import { takeCode, forgetCode, fetchMe, saveSoon, retryDream, selectFuture } from "./studyApi.js";
 import { sfx, ambient, unlock, isMuted, setMuted, onMuted } from "./sound.js";
 import QuestionArt from "./QuestionArt.jsx";
+import DirectorOnboarding from "./DirectorOnboarding.jsx";
 import "./webapp.css";
 
 // 들어오는 길은 하나: 연구팀이 준 개인 링크(/?c=코드). 기록은 서버에 저장된다. 링크 없이 열면 안내만 보인다.
@@ -134,7 +135,7 @@ export default function WebApp() {
         sync={() => fetchMe(code)}
         retry={(id) => retryDream(code, id)}
         choose={(id,selection)=>selectFuture(code,id,selection)}
-        persist={(s, onStatus) => saveSoon(code, { welcomed: s.welcomed, startedAt: s.startedAt, dayShift: s.dayShift, dreams: s.dreams }, onStatus)}
+        persist={(s, onStatus) => saveSoon(code, { welcomed: s.welcomed, directorIntroSeen: s.directorIntroSeen, startedAt: s.startedAt, dayShift: s.dayShift, dreams: s.dreams }, onStatus)}
       />
     );
   else if (mode === "loading") body = null; // 스플래시는 아래에서 따로 그린다 (걷히는 동안에도 같은 화면이 이어지게)
@@ -273,7 +274,7 @@ function Gate({ mode, onRetry }) {
 function Studio({ profile, initial, mates: mates0, sync, retry, choose, persist }) {
   const [st, setSt] = useState(initial);
   const [saveStatus, setSaveStatus] = useState("");
-  const [screen, setScreen] = useState("home");
+  const [screen, setScreen] = useState(() => profile.role === "child" && !initial?.directorIntroSeen && !(initial?.dreams || []).length ? "director-intro" : "home");
   const [openId, setOpenId] = useState(null);
   const [buddyId, setBuddyId] = useState(null); // 이번 꿈을 같이 만드는 조수
   const [mates, setMates] = useState(mates0); // 같은 가족의 다른 사람이 만든 꿈 개수
@@ -307,7 +308,7 @@ function Studio({ profile, initial, mates: mates0, sync, retry, choose, persist 
   // 주기적으로 다시 읽는다: 꿈 도착, 가족의 꿈 개수. 화면이 가려져 있으면 쉰다. 재료를 모으는 동안에는 읽지 않는다.
   const brewing = dreams.some((d) => d.status === "brewing");
   useEffect(() => {
-    if (screen === "chat" || screen === "pick") return;
+    if (screen === "chat" || screen === "pick" || screen === "director-intro") return;
     let alive = true;
     const tick = () => document.visibilityState === "visible" && sync().then((m) => alive && absorb(m)).catch(() => {});
     const id = setInterval(tick, brewing ? POLL_BREWING_MS : POLL_IDLE_MS);
@@ -331,7 +332,10 @@ function Studio({ profile, initial, mates: mates0, sync, retry, choose, persist 
   useEffect(() => () => ambient(false), []);
 
   let body;
-  if (screen === "pick")
+  const leaveDirectorIntro = (next) => {if (!st?.directorIntroSeen) update({directorIntroSeen:true});setScreen(next);};
+  if (screen === "director-intro")
+    body = <DirectorOnboarding name={name} onExit={()=>leaveDirectorIntro("home")} onStart={()=>leaveDirectorIntro(day>DAYS?"home":"pick")} renderBuddy={(id,size)=><Buddy id={id} size={size}/>}/>;
+  else if (screen === "pick")
     body = (
       <Pick
         role={role}
@@ -400,6 +404,7 @@ function Studio({ profile, initial, mates: mates0, sync, retry, choose, persist 
         day={day}
         saveStatus={saveStatus}
         onMake={() => setScreen("pick")}
+        onIntro={role==="child"?()=>setScreen("director-intro"):undefined}
         onOpen={(id) => {
           setOpenId(id);
           const d=dreams.find(d=>d.id===id); setScreen(d?.status==="choosing"?"future":d?.nightmare?"read":"notice");
@@ -462,7 +467,7 @@ function Pick({ role, first, initial, onBack, onDone }) {
     <div className="wa-screen wa-night">
       <div className="stars" />
       <BackButton className="back-home" onClick={onBack} />
-      <h2 className="wa-h">{p ? "이번 꿈은 어느 조수와 만들까요?" : "이번 꿈은 누구랑 만들까?"}</h2>
+      <h2 className="wa-h">{p ? "이번 꿈은 어느 조수와 만들까요?" : "감독님, 이번 꿈은 누구랑 만들까?"}</h2>
       <p className="wa-sub left">
         {first
           ? p ? "조수가 오늘 이야기를 물어보고, 꿈 공장에 재료를 전해 줘요. 꿈을 만들 때마다 다른 조수를 고를 수 있어요." : "조수가 오늘 이야기를 물어보고 꿈 공장에 재료를 전해 줘. 꿈을 만들 때마다 다른 조수를 골라도 돼."
@@ -573,7 +578,7 @@ function Edge({ axis, className, more, children }) {
   );
 }
 
-function Home({ role, name, dreams, mates = [], day, saveStatus, onMake, onOpen }) {
+function Home({ role, name, dreams, mates = [], day, saveStatus, onMake, onOpen, onIntro }) {
   const p = role === "parent";
   const over = day > DAYS;
   const today = Math.min(day, DAYS);
@@ -616,10 +621,11 @@ function Home({ role, name, dreams, mates = [], day, saveStatus, onMake, onOpen 
         <div className="home-meta">
           <span className="home-pill">{over ? "7일 완료" : `7일 중 ${today}일째`}</span>
           {saveStatus === "error" && <span className="save-err">저장 안 됨, 인터넷 확인</span>}
+          {onIntro&&<button type="button" className="director-replay" onClick={onIntro}>감독 안내</button>}
         </div>
         {/* 제목은 왼쪽, 꿈 개수는 오른쪽에 위아래로: 위가 나, 아래가 가족 (가족은 개수만 보이고 내용은 안 보인다). 점 색은 별자리(내 꿈 = 금색)와 맞춘다 */}
         <div className="home-headline">
-          <h1 className="home-title">{p ? `${name} 님의` : `${name}의`} 꿈</h1>
+          <h1 className="home-title">{p ? `${name} 님의` : `${name} 감독의`} 꿈</h1>
           <p className="home-counts">
             <span><i />내 꿈 <b>{made.length}개</b></span>
             {mates.map((m, k) => (
@@ -1148,7 +1154,7 @@ function FutureSelector({entry,role,onBack,onSelect}){
   const [chosen,setChosen]=useState(null),[reason,setReason]=useState(""),[ingredient,setIngredient]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
   async function submit(skip=false){setBusy(true);setError("");try{await onSelect(skip?{skip:true}:{candidateId:chosen,reason,creativeIngredient:ingredient});}catch(e){setError(e.message);setBusy(false);}}
   return <div className="wa-screen future-selector">
-    <BackButton onClick={onBack}/><h2 className="wa-h">{role==="parent"?"어떤 미래를 상상해 볼까요?":"어떤 미래가 궁금해?"}</h2>
+    <BackButton onClick={onBack}/><h2 className="wa-h">{role==="parent"?"어떤 미래를 상상해 볼까요?":"감독님, 어떤 미래를 꿈으로 만들까?"}</h2>
     <p className="wa-sub">{role==="parent"?"아래는 가상의 미래이며 실제로 반드시 일어나는 일은 아닙니다.":"아래 이야기는 일어날 수도 있는 가상의 미래야. 꼭 일어나는 일은 아니야."}</p>
     <div className="future-dial" aria-hidden="true"><svg viewBox="0 0 300 150"><path d="M45 110 Q150 -20 255 110" fill="none" stroke="currentColor" strokeWidth="6" opacity=".4"/>{candidates.map((c,i)=>{const x=candidates.length===1?150:45+i*210/(candidates.length-1),y=candidates.length===3&&i===1?45:110;return <circle key={c.id} cx={x} cy={y} r="14" fill={chosen===c.id?"#eacb85":"#8075a7"}/>;})}<line x1="150" y1="135" x2={chosen===null?150:candidates.length===1?150:45+candidates.findIndex(c=>c.id===chosen)*210/(candidates.length-1)} y2={chosen===null?100:candidates.length===3&&candidates[1]?.id===chosen?45:110} stroke="#d9c6ed" strokeWidth="8" strokeLinecap="round"/><circle cx="150" cy="135" r="12" fill="#8075a7"/></svg></div>
     {candidates.map(c=><button type="button" className="future-card" key={c.id} aria-pressed={chosen===c.id} disabled={busy} onClick={()=>setChosen(c.id)}><b>{c.title}</b><span>{c.preview}</span></button>)}

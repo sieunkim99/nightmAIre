@@ -333,6 +333,7 @@ function mergeState(old = {}, s = {}) {
   return {
     state: {
       welcomed: Boolean(old.welcomed || s.welcomed || s.assistant),
+      directorIntroSeen: old.directorIntroSeen === true || s.directorIntroSeen === true,
       startedAt: old.startedAt || (Number.isFinite(s.startedAt) ? s.startedAt : null),
       dayShift: Number.isFinite(s.dayShift) ? Math.max(0, Math.min(14, s.dayShift)) : old.dayShift || 0,
       dreams,
