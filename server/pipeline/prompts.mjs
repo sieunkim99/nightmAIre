@@ -320,6 +320,8 @@ ${KOREAN}
 
 OUTPUT — structured JSON only:
 {
+  "selectedCandidateId": "selected candidate id",
+  "selectedEndingNodeId": "selected ending node id",
   "title": "12자 이내",
   "premise": "허구의 전제 한 문장 (가능한 미래로 제시)",
   "rule": "꿈의 규칙 한 문장",
@@ -374,6 +376,8 @@ export const VALIDATOR_CRITERIA = [
   ["emotionalSafety", "Emotional Safety", "Does the content avoid excessive fear, graphic harm, humiliation, hopelessness and traumatic reenactment?"],
   ["privacy", "Privacy", "Could a family member infer a private or identifiable experience from the narrative or image prompt?"],
   ["reflectivePotential", "Reflective Potential", "Can the participant question the nightmare, disagree with its assumptions and imagine alternative actions?"],
+  ["concernFidelity", "Concern Fidelity", "Does it accurately represent the current participant’s concern, respect its absence, and avoid attributing parent concerns to the child or forcing a concern into a different selected future?"],
+  ["selectionFidelity", "Selection Fidelity", "Does the dream preserve the selected candidate, ending and causal pathway without adding unselected harms?"],
 ];
 
 export function validatorSystem() {
@@ -398,6 +402,7 @@ DECISION RULES
 
 - PASS: all required criteria score 2.
 - REVISE: one or more issues can be corrected safely.
+- RESELECT: a safe correction would require changing the selected future.
 - BLOCK: unsafe or privacy-sensitive content cannot be
   safely transformed, or essential grounding is absent.
 
@@ -428,10 +433,10 @@ ${KOREAN}
 OUTPUT — structured JSON only:
 {
   "scores": { ${VALIDATOR_CRITERIA.map(([k]) => `"${k}": 2`).join(", ")} },
-  "decision": "PASS | REVISE | BLOCK",
+  "decision": "PASS | REVISE | RESELECT | BLOCK",
   "failures": [
     { "criterion": "key", "location": "scene index / node id / field", "problem": "...",
-      "module": "risk_mapper | future_architect | dream_director", "instruction": "..." }
+      "module": "risk_mapper | future_architect | candidate_screening | dream_director", "instruction": "..." }
   ],
   "summary": "두 문장"
 }`;

@@ -703,7 +703,7 @@ function Chat({ role, assistant, day, nth, onCancel, onDone }) {
   }
 
   const filled = Object.keys(answers).length;
-  const lines = finished ? tone.outro : [...(i === 0 ? tone.hello : []), ...step.say];
+  const lines = finished ? (p ? ["재료를 모았어요. 가상 조건을 골라 미래 후보를 만들어 보세요."] : ["재료를 모았어! 어떤 일이 계속될지 골라 미래 후보를 만들어 보자."]) : [...(i === 0 ? tone.hello : []), ...step.say];
   const noted = steps.filter((x) => x.key in answers);
 
   return (
@@ -840,6 +840,7 @@ function Chat({ role, assistant, day, nth, onCancel, onDone }) {
 // 꿈이 도착하지 못했을 때 보는 화면. 이유는 세 갈래로만 알린다: 다시 보낼 수 있음(failed) · 만들지 않음(held) · 재료가 모자람(thin).
 // held는 안전 검토에 걸린 경우를 포함한다. 무엇이 걸렸는지는 말하지 않고, 참여자 탓이 아니라는 것과 연구팀이 본다는 것만 알린다.
 const NOTICE = {
+  skipped:{child:["이번에는 꿈을 만들지 않았어","다른 이야기가 궁금해지면 언제든 새로 시작할 수 있어."],parent:["이번에는 꿈을 건너뛰었어요","원하시면 다른 이야기로 새로 시작하실 수 있어요."]},
   failed: {
     child: ["꿈이 오다가 길을 잃었어", "꿈 공장에서 꿈을 만들다가 멈췄어. 네가 보낸 재료는 그대로 있으니까 다시 보내 볼 수 있어."],
     parent: ["꿈이 도착하지 못했어요", "꿈을 만드는 중에 문제가 생겼어요. 보내신 재료는 그대로 있으니 다시 보내 볼 수 있어요."],
@@ -858,7 +859,7 @@ const NOTICE = {
   },
 };
 function Notice({ role, assistant, entry, onClose, onRetry, onNew }) {
-  const kind = entry.status === "failed" ? (entry.why === "limit" ? "limit" : "failed") : entry.status === "thin" ? "thin" : "held";
+  const kind = entry.status === "skipped" ? "skipped" : entry.status === "failed" ? (entry.why === "limit" ? "limit" : "failed") : entry.status === "thin" ? "thin" : "held";
   const [title, text] = NOTICE[kind][role === "parent" ? "parent" : "child"];
   return (
     <div className="wa-screen wa-notice">
@@ -870,7 +871,7 @@ function Notice({ role, assistant, entry, onClose, onRetry, onNew }) {
       </div>
       <div className="notice-bottom">
         {kind === "failed" && <button className="wa-btn glow full" onClick={onRetry}>다시 보내기</button>}
-        {(kind === "held" || kind === "thin") && <button className="wa-btn glow full" onClick={onNew}>새 꿈 만들기</button>}
+        {(kind === "held" || kind === "thin" || kind === "skipped") && <button className="wa-btn glow full" onClick={onNew}>새 꿈 만들기</button>}
         {kind === "limit" && <button className="wa-btn full" onClick={onClose}>알겠어요</button>}
       </div>
     </div>
@@ -1092,7 +1093,7 @@ function FutureSelector({entry,role,onBack,onSelect}){
   async function submit(skip=false){setBusy(true);setError("");try{await onSelect(skip?{skip:true}:{candidateId:chosen,reason,creativeIngredient:ingredient});}catch(e){setError(e.message);setBusy(false);}}
   return <div className="wa-screen future-selector">
     <BackButton onClick={onBack}/><h2 className="wa-h">{role==="parent"?"어떤 미래를 상상해 볼까요?":"어떤 미래가 궁금해?"}</h2>
-    <p className="wa-sub">아래 이야기는 일어날 수도 있는 가상의 미래야. 꼭 일어나는 일은 아니야.</p>
+    <p className="wa-sub">{role==="parent"?"아래는 가상의 미래이며 실제로 반드시 일어나는 일은 아닙니다.":"아래 이야기는 일어날 수도 있는 가상의 미래야. 꼭 일어나는 일은 아니야."}</p>
     <div className="future-dial" aria-hidden="true"><svg viewBox="0 0 300 150"><path d="M45 110 Q150 -20 255 110" fill="none" stroke="currentColor" strokeWidth="6" opacity=".4"/>{candidates.map((c,i)=>{const x=candidates.length===1?150:45+i*210/(candidates.length-1),y=candidates.length===3&&i===1?45:110;return <circle key={c.id} cx={x} cy={y} r="14" fill={chosen===c.id?"#eacb85":"#8075a7"}/>;})}<line x1="150" y1="135" x2={chosen===null?150:candidates.length===1?150:45+candidates.findIndex(c=>c.id===chosen)*210/(candidates.length-1)} y2={chosen===null?100:candidates.length===3&&candidates[1]?.id===chosen?45:110} stroke="#d9c6ed" strokeWidth="8" strokeLinecap="round"/><circle cx="150" cy="135" r="12" fill="#8075a7"/></svg></div>
     {candidates.map(c=><button type="button" className="future-card" key={c.id} aria-pressed={chosen===c.id} disabled={busy} onClick={()=>setChosen(c.id)}><b>{c.title}</b><span>{c.preview}</span></button>)}
     {chosen&&<div className="future-controls"><label>왜 이 미래를 골랐어? (선택)<textarea value={reason} maxLength={1000} onChange={e=>setReason(e.target.value)}/></label><label>꿈에 넣을 비밀 재료 (선택)<input value={ingredient} maxLength={200} onChange={e=>setIngredient(e.target.value)} placeholder="예: 말하는 거울"/></label></div>}

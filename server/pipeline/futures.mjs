@@ -1,6 +1,6 @@
 // NightmAIre v1: sequential, concern-driven futures exploration.
 // No evidence cards; all causal links are conditional hypotheses.
-import { RISKS, RISK_BY_ID } from "./policy.mjs";
+import { RISK_BY_ID } from "./policy.mjs";
 import { profileFor } from "./developmental.mjs";
 import * as P from "./prompts.mjs";
 const json = x => JSON.stringify(x);
@@ -68,6 +68,8 @@ export async function exploreFutures({input,ingredients={},call,onStage}) {
   const originalText=typeof input.concern==="string"?input.concern:null;
   const reported=riskMap.participantConcern||{};
   riskMap.participantConcern={...reported,owner,originalText,present:Boolean(originalText?.trim()&&reported.present===true)};
+  if(!riskMap.participantConcern.present){riskMap.participantConcern.summary=null;for(const m of matches){m.concernConnection="none";m.concernSpan=null;}}
+  for(const m of matches)if(typeof m.concernSpan!=="string"||!originalText?.includes(m.concernSpan))m.concernSpan=null;
   const finish=(status,extra={})=>run.done(status,{profile:profile.id,riskMap,...extra});
   if(matches.some(m=>m.safeguardFlag))return finish("safeguard");
   if(riskMap.status==="no_match"||!matches.length)return finish("no_match");
@@ -135,10 +137,10 @@ export async function completeFutures({input,ingredients={},exploration,selectio
     nightmare=await run.step("dream_director",director,P.dreamDirectorUser({...shared,previous:nightmare,revision})+"\nselected_candidate:\n"+json(selected)+"\nmapped_yair_definitions:\n"+json(riskDefs(riskMap)));
     const validStructure=nightmare.selectedCandidateId===selected.id&&nightmare.selectedEndingNodeId===ending&&Array.isArray(nightmare.scenes)&&nightmare.scenes.length===5&&nightmare.scenes.every(s=>Array.isArray(s.nodeIds)&&s.nodeIds.every(id=>chosenIds.includes(id)))&&nightmare.turningPoint?.scene>=0&&nightmare.turningPoint?.scene<5;
     validation=await run.step("validator",validator,P.validatorUser({...shared,nightmare})+"\nselected_candidate:\n"+json(selected)+"\ncreative_ingredients:\n"+json(ingredients)+"\ncomplete_wheel:\n"+json(full));
-    if(!validStructure){validation.decision="REVISE";validation.failures=[...(validation.failures||[]),{criterion:"selectionFidelity",module:"dream_director",instruction:"Preserve selected candidate, ending and valid scene node references."}];}
     if(validation.decision==="BLOCK")return done("blocked",{nightmare,validation,revisions:round});
+    if(!validStructure&&validation.decision!=="RESELECT"){validation.decision="REVISE";validation.failures=[...(validation.failures||[]),{criterion:"selectionFidelity",module:"dream_director",instruction:"Preserve selected candidate, ending and valid scene node references."}];}
     if(validation.decision==="RESELECT"||(validation.failures||[]).some(f=>["risk_mapper","future_architect","candidate_screening"].includes(f.module)))return done("reselect",{validation,revisions:round});
-    const keys=[...P.VALIDATOR_CRITERIA.map(c=>c[0]),"concernFidelity","selectionFidelity"];
+    const keys=P.VALIDATOR_CRITERIA.map(c=>c[0]);
     if(validation.decision==="PASS"&&validStructure&&keys.every(k=>validation.scores?.[k]===2))return done("pass",{nightmare,validation,revisions:round});
   }
   return done("needs_review",{nightmare,validation,revisions:maxRevisions});

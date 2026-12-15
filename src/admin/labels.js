@@ -19,6 +19,8 @@ export const STATUS = {
 // 파이프라인 결과 (server/pipeline/index.mjs의 status)
 export const RESULT = {
   pass: ["검증 통과", "secondary"],
+  awaiting_selection: ["미래 선택 대기", "outline"],
+  reselect: ["미래 다시 선택", "warning"],
   needs_review: ["검증 미통과 (배달 보류)", "warning"],
   blocked: ["검증기 BLOCK", "destructive"],
   safeguard: ["안전 검토 대상", "destructive"],

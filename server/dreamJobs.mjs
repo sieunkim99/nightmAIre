@@ -9,8 +9,8 @@
 //   thin     재료에서 관련 위험·근거 있는 경로를 찾지 못함 (no_match, insufficient)
 // 꿈의 gen (연구자만 본다): { state, result, attempts, startedAt, finishedAt, ms, usage, revisions, validation, error, why, images }
 //
-// 고쳐 쓰기는 하지 않는다(MAX_REVISIONS=0). 검증기가 REVISE를 내면 결과는 needs_review가 되고,
-// DELIVER_REVIEW가 켜져 있으면 그대로 배달하되 대시보드에 표시한다.
+// choosing: 미래 후보를 선택할 때까지 중단. skipped: 참여자가 건너뜀.
+// 검증 실패는 배달하지 않는다. 이미지도 실제 픽셀 검토를 통과해야 저장한다.
 import { exploreFutures, completeFutures } from "./pipeline/index.mjs";
 import { randomInt } from "node:crypto";
 import { drawScenes, imagesEnabled, IMAGE_MODEL } from "./images.mjs";
@@ -18,17 +18,19 @@ import { imageUrls, logEvent } from "./storage.mjs";
 import { patchDream, findById } from "./study.mjs";
 import demoDreams from "../src/webapp/demoDreams.json" with { type: "json" };
 
-const MAX_REVISIONS = Number(process.env.NIGHTMAIRE_MAX_REVISIONS ?? 0);
+const MAX_REVISIONS = Math.max(0,Math.min(2,Number(process.env.NIGHTMAIRE_MAX_REVISIONS ?? 1)||0));
 // Validation failures are never automatically delivered.
 const DAILY_LIMIT = Number(process.env.NIGHTMAIRE_DAILY_LIMIT ?? 5); // 한 사람이 하루에 실제로 생성할 수 있는 꿈 수 (링크가 새도 비용이 커지지 않게)
 const MAX_ATTEMPTS = 2;
 const DEMO_MS = 8000;
 const STALE_MS = 90 * 1000;
 
+let reviewImage = null;
 let call = null; // (system, user) => { json, usage, ms }
 let isLive = () => false;
 export function initDreamJobs(opts) {
   call = opts.call;
+  reviewImage = opts.reviewImage;
   isLive = opts.live;
 }
 
@@ -57,7 +59,7 @@ export function startDream(p, dreamId) {
   running.add(k);
   make(p, dreamId)
     .catch((err) => console.error("[dream-job]", dreamId, err.message))
-    .finally(() => running.delete(k));
+    .finally(async () => {running.delete(k);const fresh=await findById(p.id).catch(()=>null);const d=fresh?.state?.dreams?.find(x=>x.id===dreamId);if(d?.status==="brewing"&&d.gen?.state==="queued")startDream(fresh,dreamId);});
 }
 
 async function make(p, dreamId) {
@@ -76,7 +78,7 @@ async function make(p, dreamId) {
     patchDream(p.id, dreamId, () => ({ status, ...extra, gen: { ...base, ...gen, state: status === "arrived" ? "done" : status, finishedAt: Date.now() } }));
 
   try {
-    if (!live) return await finish(...(await demo(p, dream)));
+    if (!live || dream.gen?.demoCandidates) return await finish(...(await demo(p, dream)));
 
     const profile = BAND[p.band] || (p.role === "parent" ? "parent" : "elem");
     // 이름은 넘기지 않는다: 재료 답과 역할·나이대만
@@ -86,7 +88,7 @@ async function make(p, dreamId) {
       const presented = exploration.candidates.map(c => ({id:c.id,title:c.title,preview:c.preview}));
       for(let i=presented.length-1;i>0;i--){const j=randomInt(i+1);[presented[i],presented[j]]=[presented[j],presented[i]];}
       logEvent({type:"study_futures",sessionId:p.id,dreamId,exploration,presented});
-      return await finish("choosing",{result:"awaiting_selection",exploration,presented});
+      return await finish("choosing",{result:"awaiting_selection",exploration,presented, presentationHistory:[...(base.presentationHistory||[]),presented], risks:exploration.riskMap.matches.map(m=>({id:m.riskId,safeguard:!!m.safeguardFlag}))});
     }
     const result = dream.selection && exploration.status === "awaiting_selection"
       ? await completeFutures({input,ingredients:{...dream.ingredients,secret:dream.selection.creativeIngredient||""},exploration,selection:dream.selection,call,maxRevisions:MAX_REVISIONS})
@@ -104,7 +106,7 @@ async function make(p, dreamId) {
 
     if(result.status==="reselect"){
       const presented=(base.presented||[]).filter(c=>c.id!==dream.selection?.candidateId);
-      if(presented.length)return await finish("choosing",{...gen,exploration,presented},{selection:null});
+      if(presented.length){logEvent({type:"study_futures_reselect",sessionId:p.id,dreamId,presented});return await finish("choosing",{...gen,exploration,presented,presentationHistory:[...(base.presentationHistory||[]),presented]},{selection:null});}
     }
     const deliver = result.status === "pass";
     if (!deliver) {
@@ -119,12 +121,14 @@ async function make(p, dreamId) {
       turningPoint: n.turningPoint, reflectionQuestion: n.reflectionQuestion,
     };
     // 그림이 다 나온 뒤에 배달한다. 실패한 장면은 그림 없이 간다.
-    // Live illustrations require a separate image-content safety review before participant delivery.
-    if (imagesEnabled() && process.env.NIGHTMAIRE_UNREVIEWED_IMAGES === "1" && p.family?.test === true) {
+    // Only approved pixels are saved or delivered; failed/unavailable reviews leave text-only scenes.
+    if (imagesEnabled() && reviewImage) {
       const t0 = Date.now();
       try {
         const story = { title: n.title, scenes: (n.scenes || []).map((s) => ({ beat: s.beat, text: s.text, image: s.image, place: s.place })) };
-        const files = await drawScenes({ story, material: { who: WHO[profile] } });
+        const imageReviews=[];
+        const files = await drawScenes({ story, material: { who: WHO[profile] }, review: async (buf,scene,i)=>{let decision;try{decision=await reviewImage(buf,scene);}catch(err){decision={pass:false,reason:"review unavailable"};}imageReviews[i]=decision;return decision?.pass===true;} });
+        gen.imageReviews=imageReviews;
         files.forEach((f, i) => f && nightmare.scenes[i] && (nightmare.scenes[i].imgKey = f));
         gen.images = { model: IMAGE_MODEL, drawn: files.filter(Boolean).length, of: files.length, ms: Date.now() - t0 };
       } catch (err) {
@@ -148,8 +152,9 @@ async function demo(p, dream) {
   if (t.includes("[보류]")) return ["held", { result: "safeguard", why: "held" }];
   if (t.includes("[부족]")) return ["thin", { result: "no_match", why: "thin" }];
   const pool = demoDreams.filter((d) => (p.role === "parent" ? d.role === "parent" : d.role !== "parent"));
-  const n = (p.state?.dreams || []).findIndex((d) => d.id === dream.id);
-  const { id, role, ...nightmare } = pool[Math.max(0, n) % pool.length];
+  if(!dream.selection){const demoCandidates=pool.slice(0,3).map(d=>({id:d.id,title:d.title,preview:"예시 꿈 · "+d.premise}));return ["choosing",{result:"demo",demoCandidates,presented:demoCandidates}];}
+  const chosen=pool.find(d=>d.id===dream.selection.candidateId);if(!chosen)return ["held",{result:"demo",why:"held"}];
+  const { id, role, ...nightmare } = chosen;
   return ["arrived", { result: "demo" }, { nightmare, temp: true, arrivedAt: Date.now() }];
 }
 

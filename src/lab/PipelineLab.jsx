@@ -9,7 +9,7 @@ const STAGE = {
   risk_mapper: { no: "①", name: "위험 매핑", en: "Risk Mapper", reads: "입력 + 공식 YAIR 위험 유형" },
   future_architect: { no: "②", name: "미래 설계", en: "Future Architect", reads: "입력 + 위험 매핑 + 연령 프로필 + 고른 가정" },
   dream_director: { no: "③", name: "꿈 연출", en: "Dream Director", reads: "추천 경로 + 퓨처 휠 + 연령 프로필 + 고른 재료" },
-  validator: { no: "④", name: "검증", en: "Validator", reads: "입력 + 위험 매핑 + 퓨처 휠 + 완성된 악몽 · 10개 기준 0~2점" },
+  validator: { no: "④", name: "검증", en: "Validator", reads: "입력 + 위험 매핑 + 퓨처 휠 + 완성된 악몽 · 12개 기준 0~2점" },
 };
 Object.assign(STAGE,Object.fromEntries(["wheel_round_1","wheel_round_2","wheel_round_3","consequence_classification","risk_deduplication","candidate_screening"].map((name,i)=>[name,{no:"②",name:["1차 파급효과","2차 파급효과","3차 파급효과","위험 분류","중복 통합","후보 선별"][i],en:name,reads:"이전 단계 결과 + 참여자 우려"}])));
 const ORDER = ["risk_mapper","wheel_round_1","wheel_round_2","wheel_round_3","consequence_classification","risk_deduplication","candidate_screening","dream_director","validator"];
@@ -290,7 +290,7 @@ export default function PipelineLab() {
 function Timeline({ run, now, ctx, role, band }) {
   const seen = {};
   const lastName = run.stages.at(-1)?.name;
-  const nextName = !run.running ? null : !lastName ? "risk_mapper" : lastName === "validator" ? "future_architect" : ORDER[ORDER.indexOf(lastName) + 1];
+  const nextName = !run.running ? null : !lastName ? "risk_mapper" : lastName === "validator" ? "dream_director" : ORDER[ORDER.indexOf(lastName) + 1];
   return (
     <div className="tl">
       <div className="tl-head">
