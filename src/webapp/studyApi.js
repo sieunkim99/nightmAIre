@@ -73,3 +73,9 @@ export async function retryDream(code, id) {
   if (!res.ok) throw new Error(`서버 응답 ${res.status}`);
   return res.json();
 }
+
+export async function selectFuture(code,id,selection){
+  const res=await fetch("/api/study/me/dreams/"+encodeURIComponent(id)+"/select",{method:"POST",headers:{"Content-Type":"application/json","x-participant":code},body:JSON.stringify(selection)});
+  if(!res.ok)throw new Error("선택을 저장하지 못했어요 ("+res.status+")");
+  return res.json();
+}

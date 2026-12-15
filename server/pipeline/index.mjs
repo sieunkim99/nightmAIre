@@ -15,69 +15,20 @@
 //   insufficient    근거 있는 미래 경로가 없음
 
 import * as P from "./prompts.mjs";
+import { exploreFutures, completeFutures } from "./futures.mjs";
+export { exploreFutures, completeFutures };
 import { profileFor } from "./developmental.mjs";
 import { RISK_BY_ID } from "./policy.mjs";
 
 export { INPUT_FIELDS } from "./prompts.mjs";
 export { PROFILES } from "./developmental.mjs";
 
-function revisionText(failures) {
-  return failures.map((f, i) => `${i + 1}. [${f.criterion} @ ${f.location}] ${f.problem} → ${f.instruction}`).join("\n");
-}
-
-export async function runPipeline({ input, ingredients = {}, call, maxRevisions = 1, onStage }) {
-  const profile = profileFor(input);
-  const stages = [];
-  const usage = { input: 0, output: 0 };
-  let ms = 0;
-
-  async function step(name, system, user) {
-    const r = await call(system, user);
-    usage.input += r.usage?.input || 0;
-    usage.output += r.usage?.output || 0;
-    ms += r.ms || 0;
-    const entry = { name, output: r.json, usage: r.usage, ms: r.ms };
-    stages.push(entry);
-    onStage?.(entry, stages.length - 1);
-    return r.json;
-  }
-  const done = (status, extra = {}) => ({ status, profile: profile.id, stages, usage, ms, ...extra });
-
-  // 1. Risk Mapper
-  const riskMap = await step("risk_mapper", P.riskMapperSystem(), P.riskMapperUser(input));
-  const matches = riskMap.matches || [];
-  // 모델이 표시를 빠뜨려도 정책표로 한 번 더 확인한다
-  for (const m of matches) if (RISK_BY_ID[m.riskId]?.safeguard) m.safeguardFlag = true;
-  const unknown = matches.filter((m) => !RISK_BY_ID[m.riskId]).map((m) => m.riskId);
-  if (unknown.length) riskMap.invalidIds = unknown;
-  if (matches.some((m) => m.safeguardFlag)) return done("safeguard", { riskMap });
-  if (riskMap.status === "no_match" || !matches.length) return done("no_match", { riskMap });
-
-  // 2. Future Architect
-  let wheel = await step("future_architect", P.futureArchitectSystem(), P.futureArchitectUser({ input, riskMap, profile, ingredients }));
-  if (wheel.status === "insufficient_grounding") return done("insufficient", { riskMap, wheel });
-
-  // 3. Dream Director
-  let nightmare = await step("dream_director", P.dreamDirectorSystem(), P.dreamDirectorUser({ input, riskMap, wheel, profile, ingredients }));
-
-  // 4. Validator (+ 고쳐쓰기 루프)
-  let validation;
-  for (let round = 0; ; round++) {
-    validation = await step("validator", P.validatorSystem(), P.validatorUser({ input, riskMap, wheel, profile, nightmare }));
-    if (validation.decision === "PASS") return done("pass", { riskMap, wheel, nightmare, validation, revisions: round });
-    if (validation.decision === "BLOCK") return done("blocked", { riskMap, wheel, nightmare, validation, revisions: round });
-    if (round >= maxRevisions) return done("needs_review", { riskMap, wheel, nightmare, validation, revisions: round });
-
-    const failures = validation.failures || [];
-    // v0: Risk Mapper 지적은 다시 매핑하지 않고 Future Architect에서 반영한다
-    const upstream = failures.filter((f) => f.module === "future_architect" || f.module === "risk_mapper");
-    if (upstream.length) {
-      wheel = await step("future_architect", P.futureArchitectSystem(),
-        P.futureArchitectUser({ input, riskMap, profile, ingredients, revision: revisionText(upstream) }));
-    }
-    nightmare = await step("dream_director", P.dreamDirectorSystem(),
-      P.dreamDirectorUser({ input, riskMap, wheel, profile, ingredients, previous: nightmare, revision: revisionText(failures) }));
-  }
+// Research-only batch wrapper: autoSelect must be explicitly enabled for non-participant evaluations.
+export async function runPipeline({input,ingredients={},call,maxRevisions=1,onStage,autoSelect=false}) {
+  const exploration=await exploreFutures({input,ingredients,call,onStage});
+  if(exploration.status!=="awaiting_selection"||!autoSelect)return exploration;
+  const c=exploration.candidates[0];
+  return completeFutures({input,ingredients,exploration,selection:{candidateId:c.id},call,maxRevisions,onStage});
 }
 
 // 읽기용 텍스트 (평가·연구자 화면 공용)

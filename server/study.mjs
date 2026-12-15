@@ -376,6 +376,22 @@ export function publicView(p, mates = []) {
 }
 // 왜 못 만들었는지는 참여자에게 세 갈래로만 알린다 (why): 다시 보낼 수 있음 / 오늘 한도 / 그 밖
 function publicDream(d) {
-  const { gen, ...rest } = d;
-  return gen?.why ? { ...rest, why: gen.why } : rest;
+  const { gen, selection, selectionHistory, ...rest } = d;
+  return {...rest,...(gen?.why?{why:gen.why}:{}),...(d.status==="choosing"?{candidates:gen?.presented||[]}: {})};
+}
+
+// Persist only a choice from the server-screened, actually presented list. Lock prevents double-submit.
+export async function selectFuture(p, dreamId, body={}) {
+  return withLock(p.id,async()=>{
+    const fresh=await findById(p.id), dreams=fresh.state?.dreams||[];
+    const i=dreams.findIndex(d=>d.id===dreamId), d=dreams[i];
+    if(!d||d.status!=="choosing")return null;
+    const skip=body.skip===true;
+    if(!skip&&!d.gen?.presented?.some(c=>c.id===body.candidateId))return null;
+    const selection=skip?{skipped:true,at:Date.now()}:{candidateId:body.candidateId,reason:str(body.reason,1000),creativeIngredient:str(body.creativeIngredient,200),at:Date.now()};
+    const next={...d,selection,selectionHistory:[...(d.selectionHistory||[]),selection],status:skip?"skipped":"brewing",gen:{...d.gen,state:skip?"skipped":"queued",attempts:0,startedAt:0}};
+    const state={...fresh.state,dreams:dreams.map((x,j)=>j===i?next:x)};
+    await writeState(p.id,state);
+    return {participant:{...fresh,state},dream:next};
+  });
 }

@@ -48,7 +48,7 @@ const REF_NOTE =
 
 // story: v2 이야기, material: 아이 재료. 장면별 저장 이름 배열을 돌려준다 (실패한 장면은 null).
 // 저장 위치(Supabase 또는 로컬)는 storage.mjs가 정한다.
-export async function drawScenes({ story, material }) {
+export async function drawScenes({ story, material, review }) {
   const id = crypto.randomBytes(9).toString("base64url");
   const scenes = story.scenes || [];
   const prompts = scenes.map((scene, index) =>
@@ -59,8 +59,8 @@ export async function drawScenes({ story, material }) {
   const files = scenes.map(() => null);
   let ref = null;
   try {
-    ref = await generate(prompts[0]);
-    files[0] = await save(0, ref);
+    const first = await generate(prompts[0]);
+    if (!review || await review(first,scenes[0],0)) {ref=first;files[0]=await save(0,ref);}
   } catch (err) {
     console.error("[images] scene 1 failed:", err.message);
   }
@@ -77,7 +77,8 @@ export async function drawScenes({ story, material }) {
             console.error(`[images] scene ${i + 1} reference edit failed, drawing without it:`, err.message);
           }
         }
-        files[i] = await save(i, buf || (await generate(prompts[i])));
+        buf = buf || await generate(prompts[i]);
+        if(!review || await review(buf,scenes[i],i))files[i]=await save(i,buf);
       } catch (err) {
         console.error(`[images] scene ${i + 1} failed:`, err.message);
       }
