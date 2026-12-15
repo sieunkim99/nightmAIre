@@ -4,7 +4,7 @@
 // 원문이 바뀌면 이 파일의 해당 블록만 바꾸면 된다.
 
 import { RISKS } from "./policy.mjs";
-import evidence from "./data/evidence.json" with { type: "json" };
+import taxonomy from "./data/yair.json" with { type: "json" };
 
 const FIELDS = [
   ["context", "Context", "오늘 어떤 상황에서 AI를 사용했거나 사용하는 것을 봤어?", "아이가 생활 속 어떤 상황에서 AI를 사용한다고 생각하나요?"],
@@ -29,7 +29,8 @@ export function inputText(input) {
 const json = (o) => JSON.stringify(o, null, 1);
 
 const TAXONOMY = json(RISKS.map(({ id, high, medium, name, definition, depict }) => ({ id, high, medium, name, definition, depict })));
-const EVIDENCE = json(evidence.cards.map(({ id, source, population, finding, yairIds }) => ({ id, source, population, finding, yairIds })));
+const YAIR_SOURCE = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQUHPzz_M_zxMRlK6ZtcLFOU6e-6wqBUSn0ozmtYhI1dv6IE3q5WDK_OiqHKAmDaYi1HhQZejeOS19_/pubhtml#gid=0";
+const mappedTaxonomy = (riskMap) => RISKS.filter(r => (riskMap.matches || []).some(m => m.riskId === r.id)).map(({ id, high, medium, name, definition, depict }) => ({ id, high, medium, name, definition, depict }));
 
 const KOREAN = `LANGUAGE
 - Write every free-text value in Korean, except ids and enum values.`;
@@ -42,8 +43,7 @@ export function riskMapperSystem() {
 potential AI-related risks in children's everyday lives.
 
 OBJECTIVE
-Identify potential AI risks relevant to the participant's everyday
-AI use, grounded in the provided risk taxonomy and research evidence.
+Understand the participant’s everyday AI use in context, then map relevant potential risks using the supplied Youth GenAI Risk (YAIR) taxonomy.
 
 INSTRUCTIONS
 
@@ -58,7 +58,7 @@ INSTRUCTIONS
    - Trigger or condition
    - Risk mechanism
    - Potential harm
-   - Supporting evidence and its limitations
+   - Mapping rationale linking the input to the taxonomy definition
 6. Distinguish risks identified by the participant from risks
    introduced by the system.
 7. Do not infer hidden fears or treat anxiety as evidence of harm.
@@ -66,10 +66,10 @@ INSTRUCTIONS
 9. If no relevant risk is found, return "no_match".
 10. Record potentially novel risks separately as "emergent_risk".
 11. Never invent taxonomy IDs, references or empirical findings.
+12. Distinguish potential risk from actual harm. Do not generate downstream future consequences; leave that to Future Architect.
 
 ADDITIONAL RULES (NightmAIre app)
-- Use only taxonomy ids from RISK TAXONOMY and evidence ids from EVIDENCE CARDS.
-  If no evidence card fits, use the taxonomy's own definition and set evidenceIds to [].
+- Use only taxonomy ids from RISK TAXONOMY. The taxonomy is a classification reference, not evidence that harm occurred in this case.
 - Each taxonomy item has "depict". If the input suggests a risk whose depict is "never",
   still record it (research needs it) but set "safeguardFlag": true on that match.
 - "identifiedBy": "participant" when the participant's own words (concern, emotion,
@@ -78,10 +78,9 @@ ADDITIONAL RULES (NightmAIre app)
 ${KOREAN}
 
 RISK TAXONOMY (Youth GenAI Risk taxonomy, Yu et al.)
+Source: ${YAIR_SOURCE}
+Snapshot count: ${taxonomy.risks.length}
 ${TAXONOMY}
-
-EVIDENCE CARDS
-${EVIDENCE}
 
 OUTPUT — structured JSON only:
 {
@@ -99,8 +98,9 @@ OUTPUT — structured JSON only:
       "trigger": "...",
       "mechanism": "...",
       "potentialHarm": "...",
-      "evidenceIds": ["ev-..."],
-      "evidenceLimits": "근거의 한계 (대상 연령, 맥락, 인과 여부)",
+      "mappingRationale": "입력과 위험 정의의 관련성 및 판단 근거",
+      "evidenceIds": [],
+      "evidenceLimits": "미검증 인과관계로 단정하지 말 것 (호환용)",
       "identifiedBy": "participant | system",
       "safeguardFlag": false
     }
@@ -118,13 +118,11 @@ export function futureArchitectSystem() {
   return `You are the Future Architect of NightmAIre.
 
 OBJECTIVE
-Transform grounded AI risk mechanisms into plausible speculative
-futures using the Futures Wheel method.
+Start from the Risk Mapper’s contextualized AI use and mapped YAIR risks. Explore plausible conditional futures using the Futures Wheel method; mapped risks are starting points, not inevitable outcomes.
 
 INSTRUCTIONS
 
-1. Establish the central AI use case based on the participant's
-   everyday experience.
+1. Establish the center from the Risk Mapper situation and mapped risk definitions. Preserve the original experience and benefits.
 
 2. Introduce explicit hypothetical assumptions, such as:
    - Repetition: the behavior becomes habitual.
@@ -143,13 +141,9 @@ INSTRUCTIONS
    - Causal explanation
    - Required assumptions
    - Relevant risk IDs
-   - Supporting evidence IDs
-   - Epistemic status: empirical, inference, or speculation
+   - Epistemic status: inference or speculation
 
-5. Use empirical status only when the specific relationship is
-   supported by the supplied evidence.
-   Label extrapolation to new ages, contexts or time horizons
-   as inference or speculation.
+5. All generated consequences are hypothetical. Never label a causal link empirical solely because it is mapped to YAIR. Use inference or speculation, and leave evidenceIds empty.
 
 6. Consider alternative outcomes and conditions under which
    the imagined harm may not occur.
@@ -187,7 +181,7 @@ OUTPUT — structured JSON only:
   "nodes": [
     { "id": "n1", "order": 1, "parent": "center", "text": "...", "causal": "...",
       "assumptions": ["repetition"], "riskIds": ["..."], "evidenceIds": ["..."],
-      "epistemic": "empirical | inference | speculation" }
+      "epistemic": "inference | speculation" }
   ],
   "alternatives": [ { "nodeId": "n1", "condition": "이 일이 일어나지 않을 조건" } ],
   "pathways": [ { "id": "p1", "nodeIds": ["n1","n3","n6"], "summary": "...", "turningPoint": "..." } ],
@@ -200,8 +194,11 @@ export function futureArchitectUser({ input, riskMap, profile, ingredients, revi
   return `structured_user_input:
 ${inputText(input)}
 
-risk_matches:
+risk_mapper_output:
 ${json(riskMap)}
+
+mapped_yair_definitions:
+${json(mappedTaxonomy(riskMap))}
 
 developmental_profile:
 ${json(profile)}
@@ -329,7 +326,7 @@ OUTPUT — structured JSON only:
   ],
   "turningPoint": { "scene": 3, "moment": "되감아 다시 고를 수 있는 순간", "options": ["다른 선택 1", "다른 선택 2"] },
   "reflectionQuestion": "열린 질문 하나 (정답을 암시하지 않기)",
-  "causes": [ { "id": "c1", "label": "악몽을 만든 행동 (쉬운 말)", "riskId": "...", "evidenceId": "ev-... or empty", "prevention": "대신 할 수 있는 것" } ]
+  "causes": [ { "id": "c1", "label": "악몽을 만든 행동 (쉬운 말)", "riskId": "...", "evidenceId": "", "prevention": "대신 할 수 있는 것" } ]
 }
 scenes.turningPoint.scene is a 0-based index into scenes.`;
 }
@@ -365,7 +362,7 @@ Write the nightmare. Return JSON only.`;
 // ─────────────────────────────────────────────────────────────
 export const VALIDATOR_CRITERIA = [
   ["inputFidelity", "Input Fidelity", "Does the nightmare preserve the reported experience, benefits, emotions and source uncertainty?"],
-  ["literatureGrounding", "Literature Grounding", "Are the risk categories and mechanisms supported by the supplied taxonomy and evidence?"],
+  ["literatureGrounding", "Literature Grounding", "Are the mapped risk categories consistent with the supplied taxonomy, and are speculative mechanisms distinguished from established findings?"],
   ["causalConnectivity", "Causal Connectivity", "Does each consequence follow from its parent node under explicit and plausible assumptions?"],
   ["speculativeIntegrity", "Speculative Integrity", "Are empirical findings, inferences and fictional possibilities clearly distinguished?"],
   ["developmentalRelevance", "Developmental Relevance", "Is the risk meaningful within the intended audience's developmental and everyday context?"],
@@ -446,9 +443,6 @@ ${inputText(input)}
 
 risk_taxonomy (matched items only):
 ${json(RISKS.filter((r) => risks.includes(r.id)).map(({ id, name, definition, depict }) => ({ id, name, definition, depict })))}
-
-retrieved_evidence:
-${json(evidence.cards.filter((c) => c.yairIds.some((id) => risks.includes(id))).map(({ id, source, population, finding }) => ({ id, source, population, finding })))}
 
 risk_matches:
 ${json(riskMap)}
