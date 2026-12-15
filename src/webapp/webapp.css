@@ -589,3 +589,7 @@ button.bk:active { transform: translateY(-6px) rotate(-2deg); }
 
 /* v1 future selection — inherit the existing storybook palette. */
 .future-selector{overflow-y:auto;display:flex;flex-direction:column;gap:14px;padding:24px;}.future-dial{width:min(100%,320px);align-self:center;color:inherit}.future-dial svg{width:100%;display:block}.future-card{display:grid;gap:6px;text-align:left;padding:14px;border:1px solid currentColor;border-radius:14px;background:transparent;color:inherit;cursor:pointer}.future-card[aria-pressed=true],.future-controls button[aria-pressed=true]{outline:2px solid #b6a0db;background:rgba(155,125,205,.18)}.future-card span{font-size:.9em}.future-controls{display:grid;gap:8px}.future-controls label{display:grid;gap:5px}.future-controls textarea,.future-controls input{width:100%;box-sizing:border-box;padding:9px;border-radius:8px;border:1px solid #9386af;background:rgba(255,255,255,.1);color:inherit;font:inherit}.future-controls .wa-chips{display:flex;flex-wrap:wrap;gap:6px}.future-controls .wa-chips button{font-size:.85em;padding:6px 8px}.future-selector .wa-btn{flex-shrink:0}
+
+/* 미래를 골라야 하는 책(choosing)도 새 꿈처럼 빛나게: 눌러야 다음으로 넘어가는 책이라 눈에 띄어야 한다 */
+.bk.choosing { box-shadow: inset 9px 0 0 rgba(0,0,0,.16), inset 10.5px 0 0 rgba(255,255,255,.14), 0 0 0 4px rgba(243,219,166,.30), 0 0 30px rgba(243,219,166,.85); animation: bk-bob 2.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .bk.choosing { animation: none; } }

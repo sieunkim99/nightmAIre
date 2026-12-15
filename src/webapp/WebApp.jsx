@@ -599,7 +599,7 @@ function Home({ role, name, dreams, mates = [], day, saveStatus, onMake, onOpen 
     const before = seen.current;
     seen.current = now;
     if (!before) return;
-    const fresh = dreams.filter((d) => !before.has(d.id) || (d.status === "arrived" && before.get(d.id) !== "arrived")).pop();
+    const fresh = dreams.filter((d) => !before.has(d.id) || (["arrived", "choosing"].includes(d.status) && before.get(d.id) !== d.status)).pop();
     if (!fresh) return;
     const el = todayRef.current?.closest(".home-list")?.querySelector(`[data-dream="${fresh.id}"]`);
     el?.scrollIntoView({ block: "center", inline: "center", behavior: reducedMotion() ? "auto" : "smooth" });
@@ -655,9 +655,10 @@ function Home({ role, name, dreams, mates = [], day, saveStatus, onMake, onOpen 
                   return (
                     <Tag key={x.id} data-dream={x.id} className={`bk ${x.status}`} style={{ "--spine": spineOf(dreams, i) }} onClick={clickable ? () => onOpen(x.id) : undefined} aria-label={`${title}, ${label}${b ? `, ${b.with} 만든 꿈` : ""}`}>
                       {x.status === "arrived" && <span className="bk-new">새 꿈</span>}
+                      {x.status === "choosing" && <span className="bk-new">{p ? "고르기" : "골라 줘"}</span>}
                       <span className="bk-title">{title}</span>
                       <span className="bk-foot">
-                        <em className="bk-st">{x.status === "brewing" ? <span className="zz">z</span> : null}{x.status === "arrived" ? (p ? "눌러서 읽기" : "눌러서 읽어 봐") : label}</em>
+                        <em className="bk-st">{x.status === "brewing" ? <span className="zz">z</span> : null}{x.status === "arrived" ? (p ? "눌러서 읽기" : "눌러서 읽어 봐") : x.status === "choosing" ? (p ? "눌러서 고르기" : "눌러서 골라 봐") : label}</em>
                         {b && <span className="bk-buddy"><Buddy id={b.id} size={22} sleepy={x.status === "brewing"} /></span>}
                       </span>
                     </Tag>
