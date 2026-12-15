@@ -51,7 +51,6 @@ const PARENT = [
   { key: "source", say: ["직접 보셨나요, 아이에게 들으셨나요, 아니면 짐작이신가요?", "짐작이어도 좋은 재료예요."], chips: ["직접 봤어요", "아이에게 들었어요", "짐작이에요"], choiceOnly: true },
   { key: "purpose", say: ["아이가 무엇을 위해 AI를 사용한다고 생각하세요?"] },
   { key: "motivation", say: ["다른 방법 대신 AI를 쓰는 이유는 무엇이라고 생각하세요?"] },
-  { key: "photo", kind: "photo", say: ["그때의 AI 화면 사진이 있으면 보여 주시겠어요?", "이름이나 얼굴이 보이면 가려 주세요. 사진은 연구자만 볼 수 있어요."], chips: ["사진 붙이기", "없어요"], choiceOnly: true },
   { key: "interaction", say: ["아이가 AI에게 무엇을 부탁한다고 생각하세요?"] },
   { key: "outcome", say: ["아이가 AI의 답을 어떻게 활용한다고 생각하세요?"] },
   { key: "emotion", say: ["아이의 이런 AI 사용을 생각하면 어떤 감정이 드세요? 왜 그런가요?"] },
