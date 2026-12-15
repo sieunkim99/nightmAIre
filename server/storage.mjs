@@ -60,9 +60,10 @@ export async function readEvents() {
   }
 }
 
+// name에 폴더가 있을 수 있다 (참여자가 올린 AI 화면 사진은 photos/<참여자 id>/… 아래에 둔다)
 export async function saveImage(name, buf) {
   if (!sb) {
-    fs.mkdirSync(IMG_DIR, { recursive: true });
+    fs.mkdirSync(path.dirname(path.join(IMG_DIR, name)), { recursive: true });
     fs.writeFileSync(path.join(IMG_DIR, name), buf);
     return name;
   }

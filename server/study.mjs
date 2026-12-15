@@ -153,6 +153,34 @@ async function patchRow(table, id, row) {
   if (error) throw new Error(hint(error.message));
 }
 
+// 연구자가 가족 단위로 정하는 값을 그 가족 모두의 기록(state)에 같은 값으로 적는다.
+//   dreamBy   가족이 같이 정한 "꿈 만들기 약속 시간" ("HH:MM", "" 이면 지운다)
+//   startDate 연구 시작 날짜 ("YYYY-MM-DD"). 그날이 1일째가 된다. 비어 있으면 건드리지 않는다(처음 들어온 날이 1일째).
+// 가족 표에 칸을 더하지 않으려고 각 사람의 state에 둔다 (state는 JSON이라 스키마를 바꾸지 않아도 된다).
+export async function setFamilyPlan(familyId, { dreamBy, startDate } = {}) {
+  const set = {};
+  if (typeof dreamBy === "string") set.dreamBy = /^([01]\d|2[0-3]):[0-5]\d$/.test(dreamBy) ? dreamBy : "";
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(startDate || ""));
+  // 그날 한국 시각 낮 12시로 적는다: 서버 시간대(UTC)와 참여자 폰의 시간대가 달라도 같은 날짜로 읽힌다
+  if (m) set.startedAt = Date.UTC(+m[1], +m[2] - 1, +m[3], 3);
+  if (!Object.keys(set).length) return {};
+  let ids;
+  if ((await ready()) === "supabase") {
+    const { data, error } = await supabase.from("participants").select("id").eq("family_id", familyId);
+    if (error) throw new Error(error.message);
+    ids = data.map((x) => x.id);
+  } else ids = readLocal().participants.filter((x) => x.familyId === familyId).map((x) => x.id);
+  for (const id of ids) {
+    await withLock(id, async () => {
+      const p = await findById(id);
+      const next = { ...(p.state || {}), ...set };
+      if (!next.dreamBy) delete next.dreamBy;
+      await writeState(id, next);
+    });
+  }
+  return set;
+}
+
 // patch: { label?, note?, test? }
 export async function updateFamily(id, patch = {}) {
   const row = {};
@@ -237,7 +265,8 @@ async function findOne(col, val) {
   return { ...p, state: p.state || {}, family: { label: f?.label, test: f?.test } };
 }
 
-// 같은 가족의 다른 사람들이 만든 꿈 개수 (내용은 주지 않는다)
+// 같은 가족의 다른 사람들이 만든 꿈. 개수와, 다 만들어진 꿈의 이야기(shared)를 준다.
+// 가족끼리 서로의 꿈을 읽고 되돌아보기 카드를 쓴다. 그 사람이 넣은 재료·사진·그 사람이 쓴 카드(whatIf)·생성 기록은 주지 않는다.
 export async function familyMates(p) {
   let rows;
   if ((await ready()) === "supabase") {
@@ -250,7 +279,10 @@ export async function familyMates(p) {
     .map((x) => {
       const dreams = (x.state?.dreams || []).filter((d) => COUNTED.has(d.status));
       // sent: 보낸 시각들 (앱이 자기 시간대로 '오늘 몇 개'를 센다)
-      return { role: x.role, name: x.name, relation: x.relation || "", dreams: dreams.length, sent: dreams.map((d) => d.sentAt).filter(Boolean) };
+      const shared = dreams
+        .filter((d) => d.nightmare && (d.status === "arrived" || d.status === "shelved"))
+        .map((d) => ({ id: d.id, day: d.day, assistant: d.assistant, sentAt: d.sentAt, status: "shared", nightmare: noTurningPoint(d.nightmare) }));
+      return { role: x.role, name: x.name, relation: x.relation || "", dreams: dreams.length, sent: dreams.map((d) => d.sentAt).filter(Boolean), shared };
     });
 }
 const COUNTED = new Set(["brewing", "arrived", "shelved"]);
@@ -285,6 +317,19 @@ function cleanAnswers(o, n = 2000) {
   }
   return out;
 }
+// 참여자가 붙인 AI 화면 사진. key는 서버가 저장하며 돌려준 이름(photos/…), reading은 서버가 사진에서 읽어 준 내용,
+// confirmed는 참여자가 읽은 내용이 맞다고 했는지. 사진 자체는 저장소에 있고 여기에는 이름만 둔다.
+function cleanPhoto(ph) {
+  if (!ph) return null;
+  const out = { attached: true, name: str(ph.name, 120) };
+  if (typeof ph.key === "string" && /^photos\/[\w-]{1,64}\/[a-z0-9]{6,24}\.jpg$/i.test(ph.key)) out.key = ph.key;
+  if (ph.reading && typeof ph.reading === "object") {
+    const r = ph.reading;
+    out.reading = { ok: r.ok === true, asked: str(r.asked, 600), answered: str(r.answered, 600), topic: str(r.topic, 120), pii: (Array.isArray(r.pii) ? r.pii : []).slice(0, 8).map((x) => str(x, 40)), demo: r.demo === true || undefined };
+    out.confirmed = ph.confirmed === true;
+  }
+  return out;
+}
 // 앱이 새로 만든 꿈: 재료만 받는다. 악몽·생성 상태는 서버만 쓴다.
 function newDream(d) {
   if (!d || typeof d.id !== "string" || !/^[a-z0-9]{4,24}$/i.test(d.id)) return null;
@@ -294,7 +339,7 @@ function newDream(d) {
     assistant: str(d.assistant, 20) || null,
     input: cleanAnswers(d.input),
     ingredients: { ...cleanAnswers(d.ingredients, 200), ...readFutureControls(d.ingredients || {}) },
-    photo: d.photo ? { attached: true, name: str(d.photo.name, 120) } : null,
+    photo: cleanPhoto(d.photo),
     status: "brewing",
     sentAt: Number.isFinite(d.sentAt) ? d.sentAt : Date.now(),
   };
@@ -310,7 +355,9 @@ function cleanWhatIf(w) {
 }
 
 // 앱이 보낸 상태를 저장된 상태에 합친다.
-//   앱이 정하는 것: 새 꿈의 재료, What if 답, 도착한 꿈을 읽음(shelved)으로 바꾸기, 시작일
+//   앱이 정하는 것: 새 꿈의 재료, 돌아보기 카드 답, 도착한 꿈을 읽음(shelved)으로 바꾸기, 시작일,
+//                  가족의 꿈에 쓴 되돌아보기 카드(reflections: { 꿈 id: 답 }). 쓴 사람의 기록에만 남고 꿈 주인에게는 주지 않는다.
+//   연구자가 정하는 것: 꿈 만들기 약속 시간(dreamBy, "HH:MM"). 앱은 바꾸지 못한다.
 //   서버만 정하는 것: 악몽 내용, 생성 상태(gen), 만드는 중 → 도착·실패
 // 돌려주는 added는 이번에 새로 들어온 꿈 (서버가 생성을 시작한다).
 function mergeState(old = {}, s = {}) {
@@ -331,8 +378,17 @@ function mergeState(old = {}, s = {}) {
     const status = cur.status === "arrived" && d.status === "shelved" ? "shelved" : cur.status;
     dreams[k] = { ...cur, whatIf, status };
   }
+  const reflections = { ...(old.reflections || {}) };
+  if (s.reflections && typeof s.reflections === "object") {
+    for (const [id, w] of Object.entries(s.reflections).slice(0, MAX_DREAMS)) {
+      const clean = /^[a-z0-9]{4,24}$/i.test(id) ? cleanWhatIf(w) : undefined;
+      if (clean) reflections[id] = clean;
+    }
+  }
   return {
     state: {
+      ...(old.dreamBy ? { dreamBy: old.dreamBy } : {}),
+      ...(Object.keys(reflections).length ? { reflections } : {}),
       welcomed: Boolean(old.welcomed || s.welcomed || s.assistant),
       directorIntroSeen: old.directorIntroSeen === true || s.directorIntroSeen === true,
       startedAt: old.startedAt || (Number.isFinite(s.startedAt) ? s.startedAt : null),
@@ -377,8 +433,13 @@ export function publicView(p, mates = []) {
   };
 }
 // 왜 못 만들었는지는 참여자에게 세 갈래로만 알린다 (why): 다시 보낼 수 있음 / 오늘 한도 / 그 밖
+// 되감기 지점은 없앤 기능이다. 예전에 만든 꿈에 남아 있어도 앱으로 보내지 않는다.
+const noTurningPoint = (n) => { if (!n) return n; const { turningPoint, ...rest } = n; return rest; };
+
 function publicDream(d) {
   const { gen, selection, selectionHistory, ...rest } = d;
+  if (rest.nightmare) rest.nightmare = noTurningPoint(rest.nightmare);
+  if (rest.nightmare) rest.nightmare = noTurningPoint(rest.nightmare);
   return {...rest,...(gen?.why?{why:gen.why}:{}),...(d.status==="choosing"?{candidates:gen?.presented||[],demo:!!gen?.demoCandidates}: {})};
 }
 

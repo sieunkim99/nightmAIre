@@ -32,7 +32,7 @@ export const RESULT = {
 
 export const Q = {
   context: "상황", source: "출처", purpose: "목적", motivation: "이유", interaction: "주고받은 말",
-  outcome: "그 뒤", benefit: "좋았던 점", emotion: "감정", concern: "걱정", imagination: "상상",
+  outcome: "그 뒤", emotion: "감정", benefit: "좋았던 점", concern: "걱정", imagination: "상상",
 };
 
 export const RELATIONS = ["엄마", "아빠", "할머니", "할아버지", "이모", "삼촌"];

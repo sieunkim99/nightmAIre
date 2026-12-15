@@ -1,7 +1,7 @@
 // 웹앱 상태의 모양과 날짜 계산. 기록은 서버에 저장된다 (studyApi.js). 부모와 아이는 각자 링크로 따로 쓴다.
 // 사진은 저장하지 않고 "첨부했음"만 남긴다 (IRB·저장 조항 확정 전).
 // 꿈은 하루에 하나 이상이다. dreams: [{ id, day, input, ingredients, photo, status, sentAt, nightmare, whatIf }]
-//   status: brewing(만드는 중) → arrived(도착, 안 읽음) → shelved(What if 카드까지 쓰고 꽂음)
+//   status: brewing(만드는 중) → arrived(도착, 안 읽음) → shelved(돌아보기 카드까지 쓰고 꽂음)
 //           못 만든 꿈: failed(다시 보낼 수 있음) · held(만들지 않음) · thin(재료 부족). 서버가 정한다 (server/dreamJobs.mjs)
 
 export const DAYS = 7;
@@ -14,10 +14,11 @@ export function studyDay(st) {
   start.setHours(0, 0, 0, 0);
   const now = new Date();
   now.setHours(0, 0, 0, 0);
-  return Math.round((now - start) / 864e5) + 1 + (st.dayShift || 0);
+  // 시작 날짜가 아직 안 왔으면(연구자가 앞날로 넣어 둠) 1일째로 본다
+  return Math.max(1, Math.round((now - start) / 864e5) + 1 + (st.dayShift || 0));
 }
 
-// 서버에서 다시 읽은 꿈들을 화면의 꿈들에 합친다. 악몽·상태는 서버가 정하고, 아직 저장 전인 내 변경(읽음, What if)은 지킨다.
+// 서버에서 다시 읽은 꿈들을 화면의 꿈들에 합친다. 악몽·상태는 서버가 정하고, 아직 저장 전인 내 변경(읽음, 돌아보기 카드)은 지킨다.
 export function mergeDreams(local = [], server = []) {
   const out = local.map((d) => {
     const s = server.find((x) => x.id === d.id);

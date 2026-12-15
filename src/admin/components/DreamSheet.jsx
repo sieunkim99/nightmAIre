@@ -32,13 +32,13 @@ function Defs({ rows, className = "text-body2" }) {
   );
 }
 
-function Dream({ d, imgs }) {
+function Dream({ d, imgs, photo }) {
   const buddy = ASSISTANTS.find((a) => a.id === d.assistant);
   const g = d.gen || {};
   const meta = [
     `${fmtTime(d.sentAt)} 보냄`,
     buddy && `조수 ${buddy.name}`,
-    d.photo && "사진 붙임(저장 안 함)",
+    d.photo && (d.photo.key ? "사진 붙임" : "사진 붙임(저장 전 방식, 사진 없음)"),
     g.ms && `${Math.round(g.ms / 1000)}초`,
     g.usage && `토큰 ${(g.usage.input + g.usage.output).toLocaleString()}`,
     g.images?.of && `그림 ${g.images.drawn}/${g.images.of}`,
@@ -68,6 +68,20 @@ function Dream({ d, imgs }) {
         {g.error && <p className="text-label2 text-destructive">오류: {g.error}</p>}
 
         <Section title="재료 (참여자의 답)"><Defs rows={materials} /></Section>
+        {/* 참여자가 붙인 AI 화면 사진과 서버가 읽은 내용. 본인의 앱과 가족에게는 보이지 않는다. */}
+        {d.photo?.key && (
+          <Section title="붙인 AI 화면">
+            <div className="grid gap-3 sm:grid-cols-[160px_1fr]">
+              {photo ? <a href={photo} target="_blank" rel="noreferrer"><img src={photo} alt="참여자가 붙인 AI 화면" className="w-full rounded-md border" /></a> : <div className="grid h-32 place-items-center rounded-md border text-xs text-muted-foreground">사진 불러오는 중</div>}
+              <div className="grid content-start gap-2">
+                {d.photo.reading?.pii?.length > 0 && <p className="text-label2 text-destructive">개인정보 보임: {d.photo.reading.pii.join(", ")}</p>}
+                {d.photo.reading ? (
+                  <Defs rows={[["읽기", d.photo.reading.ok ? (d.photo.reading.demo ? "읽음 (데모 예시)" : "읽음") : "읽지 못함"], ["부탁한 것", d.photo.reading.asked || "-"], ["AI의 답", d.photo.reading.answered || "-"], ["주제", d.photo.reading.topic || "-"], ["참여자 확인", d.photo.confirmed ? "맞다고 함 (6번 질문 건너뜀)" : "확인 안 함 또는 고쳐 씀"]]} />
+                ) : <p className="text-body2 text-muted-foreground">읽은 내용 없음</p>}
+              </div>
+            </div>
+          </Section>
+        )}
         {(g.presented?.length>0||d.selectionHistory?.length>0)&&<Section title="미래 탐색 및 선택"><Defs rows={[["미래 시점",d.ingredients?.timeHorizon||"미선택 (기존 기록)"],["등장 범위",d.ingredients?.socialScope||"미선택 (기존 기록)"],["가상 조건",(d.ingredients?.assumptions||[]).join(", ")],["직접 조건",d.ingredients?.whatIf||""],["제시 순서",(g.presentationHistory||[g.presented||[]]).map(list=>list.map(c=>c.title).join(" → ")).join("\n")],["선택 기록",(d.selectionHistory||[]).map(s=>s.skipped?"건너뜀":`${s.candidateId} · ${s.reason||"이유 없음"} · ${s.creativeIngredient||"재료 없음"}`).join("\n")]]}/></Section>}
 
         {g.validation?.failures?.length > 0 && (
@@ -102,15 +116,18 @@ function Dream({ d, imgs }) {
                 </li>
               ))}
             </ol>
-            {d.nightmare.turningPoint && (
-              <p className="text-body2 text-muted-foreground">되감기 지점 ({(d.nightmare.turningPoint.scene ?? 0) + 1}장면): {d.nightmare.turningPoint.moment}</p>
-            )}
           </Section>
         )}
 
-        <Section title="What if 카드">
+        <Section title="돌아보기 카드">
           {d.whatIf ? (
-            <Defs rows={[["위험하다고 느낌", d.whatIf.danger], ["이유", d.whatIf.why || "(안 씀)"], ["현실이 될까", d.whatIf.real], ["이유", d.whatIf.realWhy || "(안 씀)"], ["쓴 때", fmtTime(d.whatIf.at)]]} />
+            d.whatIf.v === 2 ? (
+              // 질문 6개 (2026-12-16부터)
+              <Defs rows={reflectRows(d.whatIf)} />
+            ) : (
+              // 예전 두 질문으로 받은 답
+              <Defs rows={[["위험하다고 느낌", d.whatIf.danger], ["이유", d.whatIf.why || "(안 씀)"], ["현실이 될까", d.whatIf.real], ["이유", d.whatIf.realWhy || "(안 씀)"], ["쓴 때", fmtTime(d.whatIf.at)]]} />
+            )
           ) : (
             <p className="text-sm text-muted-foreground">아직 쓰지 않았어요.</p>
           )}
@@ -120,7 +137,10 @@ function Dream({ d, imgs }) {
   );
 }
 
-// 옆 패널: 한 사람의 꿈 전부 (재료 답, 악몽, 검증 결과, What if 답)
+// 옆 패널: 한 사람의 꿈 전부 (재료 답, 악몽, 검증 결과, 돌아보기 카드 답)
+// 되돌아보기 카드(질문 6개)의 답을 표의 줄로
+const reflectRows = (w) => [["위험하다고 생각한 부분", w.risk || "(안 씀)"], ["왜 위험한지", w.riskWhy || "(안 씀)"], ["실제로 일어날까", w.real || "(안 고름)"], ["든 감정", w.feeling || "(안 씀)"], ["새롭게 발견한 점", w.found || "(안 씀)"], ["과장된 부분", w.exaggerated || "(안 씀)"], ["쓴 때", fmtTime(w.at)]];
+
 export function DreamSheet({ person: p, code, onClose }) {
   const dreams = [...(p.state?.dreams || [])].reverse();
   const [imgs, setImgs] = useState({});
@@ -129,6 +149,13 @@ export function DreamSheet({ person: p, code, onClose }) {
     if (!hasPics) return;
     api(`/participants/${p.id}/images`, { code }).then(setImgs).catch(() => {});
   }, [p.id, hasPics, code]);
+
+  const [photos, setPhotos] = useState({});
+  const hasPhotos = dreams.some((d) => d.photo?.key);
+  useEffect(() => {
+    if (!hasPhotos) return;
+    api(`/participants/${p.id}/photos`, { code }).then(setPhotos).catch(() => {});
+  }, [p.id, hasPhotos, code]);
 
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
@@ -140,8 +167,19 @@ export function DreamSheet({ person: p, code, onClose }) {
         <div className="flex-1 overflow-y-auto p-4">
           {!dreams.length && <p className="text-muted-foreground">아직 보낸 재료가 없어요.</p>}
           <Accordion type="multiple" defaultValue={dreams.filter(needsLook).map((d) => d.id)} className="grid gap-3">
-            {dreams.map((d) => <Dream key={d.id} d={d} imgs={imgs[d.id]} />)}
+            {dreams.map((d) => <Dream key={d.id} d={d} imgs={imgs[d.id]} photo={photos[d.id]} />)}
           </Accordion>
+          {/* 가족의 꿈을 읽고 쓴 카드. 쓴 사람의 기록에만 있고, 꿈 주인의 앱에는 보이지 않는다. */}
+          {Object.keys(p.state?.reflections || {}).length > 0 && (
+            <div className="mt-6 grid gap-4">
+              <h3 className="text-sm font-semibold">가족의 꿈에 쓴 돌아보기 카드 <span className="font-normal text-muted-foreground">(꿈 주인에게는 보이지 않음)</span></h3>
+              {Object.entries(p.state.reflections).map(([id, w]) => {
+                const owner = (p.family.participants || []).find((x) => (x.state?.dreams || []).some((d) => d.id === id));
+                const title = owner?.state.dreams.find((d) => d.id === id)?.nightmare?.title;
+                return <Section key={id} title={`${owner ? `${owner.name}의 꿈` : "가족의 꿈"}: ${title || id}`}><Defs rows={reflectRows(w)} /></Section>;
+              })}
+            </div>
+          )}
         </div>
       </SheetContent>
     </Sheet>

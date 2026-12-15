@@ -79,3 +79,11 @@ export async function selectFuture(code,id,selection){
   if(!res.ok)throw new Error("선택을 저장하지 못했어요 ("+res.status+")");
   return res.json();
 }
+
+// AI 화면 사진을 서버에 올리고, 서버가 읽어 준 내용을 받는다 → { key, reading: { ok, asked, answered, topic, pii } }
+// image는 줄인 JPEG의 data URL. 실패하면 throw (앱은 사진만 붙인 것으로 치고 질문을 이어 간다).
+export async function readPhoto(code, image) {
+  const res = await fetch("/api/study/me/photo", { method: "POST", headers: { "Content-Type": "application/json", "x-participant": code }, body: JSON.stringify({ image }) });
+  if (!res.ok) throw new Error(`서버 응답 ${res.status}`);
+  return res.json();
+}
