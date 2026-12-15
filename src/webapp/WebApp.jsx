@@ -134,7 +134,7 @@ export default function WebApp() {
         sync={() => fetchMe(code)}
         retry={(id) => retryDream(code, id)}
         choose={(id,selection)=>selectFuture(code,id,selection)}
-        persist={(s, onStatus) => saveSoon(code, { welcomed: s.welcomed, startedAt: s.startedAt, dayShift: s.dayShift, dreams: s.dreams }, onStatus)}
+        persist={(s, onStatus) => saveSoon(code, { welcomed: s.welcomed, startedAt: s.startedAt, dayShift: s.dayShift, dreams: s.dreams, reflections: s.reflections }, onStatus)}
       />
     );
   else if (mode === "loading") body = null; // 스플래시는 아래에서 따로 그린다 (걷히는 동안에도 같은 화면이 이어지게)
@@ -275,6 +275,7 @@ function Studio({ profile, initial, mates: mates0, sync, retry, choose, persist 
   const [saveStatus, setSaveStatus] = useState("");
   const [screen, setScreen] = useState("home");
   const [openId, setOpenId] = useState(null);
+  const [openMate, setOpenMate] = useState(null); // 읽고 있는 가족의 꿈 { m: 가족 순번, id }
   const [buddyId, setBuddyId] = useState(null); // 이번 꿈을 같이 만드는 조수
   const [mates, setMates] = useState(mates0); // 같은 가족의 다른 사람이 만든 꿈 개수
   const update = (patch) =>
@@ -371,6 +372,22 @@ function Studio({ profile, initial, mates: mates0, sync, retry, choose, persist 
         onWhatIf={(whatIf) => setDream(openId, { whatIf, status: "shelved" })}
       />
     );
+  } else if (screen === "readmate" && mates[openMate?.m]?.shared?.some((d) => d.id === openMate.id)) {
+    // 가족의 꿈 읽기. 내가 쓴 카드는 내 기록(reflections)에만 남는다: 꿈 주인에게는 보이지 않고, 주인이 쓴 카드도 나에게 오지 않는다.
+    const mate = mates[openMate.m];
+    const k = mate.shared.findIndex((d) => d.id === openMate.id);
+    const d = mate.shared[k];
+    body = (
+      <Book
+        role={role}
+        owner={mateLabel(mate)}
+        assistant={buddyOf(d.assistant) || ASSISTANTS[0]}
+        entry={{ ...d, whatIf: st?.reflections?.[d.id] }}
+        spine={spineOf(mate.shared, k)}
+        onClose={() => setScreen("home")}
+        onWhatIf={(whatIf) => update((s) => ({ reflections: { ...(s.reflections || {}), [d.id]: whatIf } }))}
+      />
+    );
   } else if (screen === "future" && dreams.some(d=>d.id===openId)) {
     const entry=dreams.find(d=>d.id===openId);
     body=<FutureSelector key={entry.id} entry={entry} role={role} onBack={()=>setScreen("home")} onSelect={async selection=>{absorb(await choose(entry.id,selection));setScreen("home");}}/>;
@@ -398,6 +415,12 @@ function Studio({ profile, initial, mates: mates0, sync, retry, choose, persist 
         name={name}
         dreams={dreams}
         day={day}
+        reflections={st?.reflections || {}}
+        dreamBy={st?.dreamBy || ""}
+        onOpenMate={(m, id) => {
+          setOpenMate({ m, id });
+          setScreen("readmate");
+        }}
         saveStatus={saveStatus}
         onMake={() => setScreen("pick")}
         onOpen={(id) => {
@@ -573,8 +596,16 @@ function Edge({ axis, className, more, children }) {
   );
 }
 
-function Home({ role, name, dreams, mates = [], day, saveStatus, onMake, onOpen }) {
+// 가족을 부르는 말: 보호자는 관계(엄마), 아이는 이름
+const mateLabel = (m) => (m.role === "parent" ? m.relation || "보호자" : m.name);
+const sameDay = (t) => new Date(t).toDateString() === new Date().toDateString();
+
+function Home({ role, name, dreams, mates = [], day, reflections = {}, dreamBy = "", saveStatus, onMake, onOpen, onOpenMate }) {
   const p = role === "parent";
+  // n일째의 실제 날짜: 시작 날짜(연구자가 대시보드에 넣은 날, 없으면 처음 들어온 날)에서 센다. 오늘이 day일째이므로 오늘에서 거꾸로 센다.
+  const dateOf = (n) => { const t = new Date(); t.setDate(t.getDate() + n - day); return `${t.getMonth() + 1}월 ${t.getDate()}일`; };
+  const [who, setWho] = useState(-1); // 보고 있는 책장: -1 = 내 책장, 0… = 가족
+  const mate = mates[who];
   const over = day > DAYS;
   const today = Math.min(day, DAYS);
   const made = dreams.filter(isDream); // 못 만든 꿈은 개수에 세지 않는다
@@ -605,6 +636,22 @@ function Home({ role, name, dreams, mates = [], day, saveStatus, onMake, onOpen 
     el?.scrollIntoView({ block: "center", inline: "center", behavior: reducedMotion() ? "auto" : "smooth" });
   }, [dreams]);
 
+  // 오늘 할 일 세 가지: 오늘 꿈 만들기(약속 시간까지) · 내 꿈 카드 모두 쓰기 · 가족의 꿈 카드 하나 이상 쓰기
+  const mineLeft = dreams.filter((d) => d.nightmare && !d.whatIf);
+  const others = mates.flatMap((m, k) => (m.shared || []).map((d) => ({ d, k })));
+  const othersLeft = others.filter(({ d }) => !reflections[d.id]);
+  const othersToday = others.filter(({ d }) => reflections[d.id]?.at && sameDay(reflections[d.id].at)).length;
+  const late = dreamBy && !todayCount && new Date().toTimeString().slice(0, 5) > dreamBy;
+  const other = mates[0] ? mateLabel(mates[0]) : "";
+  // 게임의 일일 퀘스트처럼: 머리의 작은 단추(진행 점 3개)를 누르면 목록이 올라오고, 책장 아래에는 "다음 할 일" 한 줄만 둔다.
+  const tasks = [
+    { done: todayCount > 0, late, title: p ? "오늘의 꿈 만들기" : "오늘 꿈 만들기", sub: todayCount > 0 ? `${todayCount}개 만들었어${p ? "요" : ""}` : dreamBy ? `${dreamBy}까지` : p ? "하루에 하나 이상" : "하루에 하나 넘게", go: onMake },
+    { done: !mineLeft.length, title: p ? "내 꿈 읽고 카드 쓰기" : "내 꿈 읽고 카드 쓰기", sub: mineLeft.length ? `${mineLeft.length}개 남음` : dreams.some((d) => d.whatIf) ? "모두 썼어" + (p ? "요" : "") : p ? "꿈이 도착하면 써요" : "꿈이 도착하면 쓰자", go: mineLeft.length ? () => { setWho(-1); onOpen(mineLeft[0].id); } : undefined },
+    ...(mates.length ? [{ done: othersToday > 0, title: `${other} 꿈 읽고 카드 쓰기`, sub: othersToday > 0 ? `오늘 ${othersToday}개 썼어${p ? "요" : ""}` : othersLeft.length ? (p ? "하루에 하나 이상" : "하루에 하나 넘게") : p ? "꿈이 도착하면 써요" : "꿈이 도착하면 쓰자", go: othersLeft.length ? () => onOpenMate(othersLeft[0].k, othersLeft[0].d.id) : undefined }] : []),
+  ];
+  const doneCount = tasks.filter((t) => t.done).length;
+  const [quests, setQuests] = useState(false);
+
   let hint;
   if (over) hint = p ? "일주일 동안 함께해 주셔서 고맙습니다." : made.length > 1 ? `일주일 동안 꿈을 ${made.length}개나 만들었어!` : "일주일 동안 함께해 줘서 고마워!";
   else if (!todayCount) hint = p ? "오늘의 꿈을 아직 만들지 않았어요." : "오늘 꿈을 아직 안 만들었어.";
@@ -617,20 +664,52 @@ function Home({ role, name, dreams, mates = [], day, saveStatus, onMake, onOpen 
           <span className="home-pill">{over ? "7일 완료" : `7일 중 ${today}일째`}</span>
           {saveStatus === "error" && <span className="save-err">저장 안 됨, 인터넷 확인</span>}
         </div>
-        {/* 제목은 왼쪽, 꿈 개수는 오른쪽에 위아래로: 위가 나, 아래가 가족 (가족은 개수만 보이고 내용은 안 보인다). 점 색은 별자리(내 꿈 = 금색)와 맞춘다 */}
         <div className="home-headline">
           <h1 className="home-title">{p ? `${name} 님의` : `${name}의`} 꿈</h1>
-          <p className="home-counts">
-            <span><i />내 꿈 <b>{made.length}개</b></span>
-            {mates.map((m, k) => (
-              <span key={k}><i className="mate" />{m.role === "parent" ? `${m.name} (${m.relation || "보호자"})` : m.name} <b>{m.dreams}개</b></span>
-            ))}
-          </p>
         </div>
         <WeekSky dreams={made} today={today} over={over} />
       </header>
 
-      <Edge axis="y" className="home-list" more={p ? "아래에 선반이 더 있어요" : "아래에 선반이 더 있어"}>
+      {/* 누구의 책장을 볼지 + 꿈 개수(머리에 따로 있던 개수를 여기로 합침). 가족의 책장에는 다 만들어진 꿈만 놓이고, 카드를 안 쓴 꿈이 있으면 점이 붙는다. */}
+      {mates.length > 0 && (
+        <div className="home-tabs" role="tablist">
+          <button role="tab" aria-selected={who < 0} className={who < 0 ? "on" : ""} onClick={() => setWho(-1)} aria-label={`내 책장, 꿈 ${made.length}개`}>내 책장<b>{made.length}</b></button>
+          {mates.map((m, k) => {
+            const left = (m.shared || []).filter((d) => !reflections[d.id]).length;
+            return <button key={k} role="tab" aria-selected={who === k} className={who === k ? "on" : ""} onClick={() => setWho(k)} aria-label={`${mateLabel(m)} 책장, 꿈 ${m.dreams}개${left ? `, 카드 안 쓴 꿈 ${left}개` : ""}`}>{mateLabel(m)} 책장<b>{m.dreams}</b>{left > 0 && <i className="dot" aria-hidden="true" />}</button>;
+          })}
+        </div>
+      )}
+
+      {mate && (
+        <Edge axis="y" className="home-list" key={`mate${who}`} more={p ? "아래에 선반이 더 있어요" : "아래에 선반이 더 있어"}>
+          {!mate.shared?.length && <p className="shelf-none">{p ? `${mateLabel(mate)}의 꿈이 도착하면 여기에 놓여요.` : `${mateLabel(mate)} 꿈이 도착하면 여기에 놓일 거야.`}</p>}
+          {[...new Set((mate.shared || []).map((d) => d.day))].sort((a, b) => a - b).map((d) => (
+            <section key={d} className="shelf">
+              <h3 className="shelf-label">{d}일째 <span>({dateOf(d)})</span></h3>
+              <Edge axis="x" className="shelf-books">
+                {mate.shared.map((x, i) => ({ x, i })).filter(({ x }) => x.day === d).reverse().map(({ x, i }) => {
+                  const b = ASSISTANTS.find((a) => a.id === x.assistant);
+                  const done = Boolean(reflections[x.id]);
+                  return (
+                    <button key={x.id} data-dream={x.id} className={`bk shared ${done ? "" : "todo"}`} style={{ "--spine": spineOf(mate.shared, i) }} onClick={() => onOpenMate(who, x.id)} aria-label={`${mateLabel(mate)}의 꿈, ${x.nightmare.title}, ${done ? "카드 씀" : "카드 안 씀"}`}>
+                      {!done && <span className="bk-new">{p ? "읽어 보기" : "읽어 봐"}</span>}
+                      <span className="bk-title">{x.nightmare.title}</span>
+                      <span className="bk-foot">
+                        <em className="bk-st">{done ? "카드 씀" : p ? "눌러서 읽기" : "눌러서 읽어 봐"}</em>
+                        {b && <span className="bk-buddy"><Buddy id={b.id} size={22} /></span>}
+                      </span>
+                    </button>
+                  );
+                })}
+              </Edge>
+              <div className="shelf-plank" />
+            </section>
+          ))}
+        </Edge>
+      )}
+
+      {!mate && <Edge axis="y" className="home-list" more={p ? "아래에 선반이 더 있어요" : "아래에 선반이 더 있어"}>
         {/* 책장: 하루가 선반 한 칸. 꿈은 표지가 보이게 선반 위에 세워 둔다. */}
         {days.map((d) => {
           const books = dreams.map((x, i) => ({ x, i })).filter(({ x }) => x.day === d).reverse();
@@ -639,7 +718,7 @@ function Home({ role, name, dreams, mates = [], day, saveStatus, onMake, onOpen 
           return (
             <section key={d} ref={isToday ? todayRef : null} className={`shelf ${isToday ? "today" : ""} ${later && !books.length ? "later" : ""}`}>
               {/* 하루 = 선반 한 칸. 책이 많으면 옆으로 밀어서 본다(세 권이 차도 빈자리가 남아 더 놓을 수 있어 보이게). */}
-              <h3 className="shelf-label">{isToday ? `오늘 · ${d}일째` : `${d}일째`}</h3>
+              <h3 className="shelf-label">{isToday ? `오늘 · ${d}일째` : `${d}일째`} <span>({dateOf(d)})</span></h3>
               {!books.length && (
                 <div className="shelf-empty">
                   {isToday ? (p ? "오늘의 꿈을 여기에 놓을 거예요" : "오늘 꿈을 여기에 놓을 거야") : later ? "" : p ? "이날은 꿈을 만들지 않았어요" : "이날은 꿈을 안 만들었어"}
@@ -669,11 +748,41 @@ function Home({ role, name, dreams, mates = [], day, saveStatus, onMake, onOpen 
             </section>
           );
         })}
-      </Edge>
+      </Edge>}
+
+      {quests && (
+        <div className="quest-back" onClick={() => setQuests(false)}>
+          <section className="quest-sheet" role="dialog" aria-label="오늘 할 일" onClick={(e) => e.stopPropagation()}>
+            <header>
+              <h2>오늘 할 일</h2>
+              <b>{doneCount} / {tasks.length}</b>
+              <button className="quest-x" onClick={() => setQuests(false)} aria-label="닫기">닫기</button>
+            </header>
+            <ol>
+              {tasks.map((t, k) => (
+                <li key={k} className={`${t.done ? "done" : ""} ${t.late ? "late" : ""}`}>
+                  <i aria-hidden="true">{t.done ? "✓" : k + 1}</i>
+                  <div><strong>{t.title}</strong><small>{t.sub}</small></div>
+                  {t.done ? <span className="quest-done">{p ? "했어요" : "했어"}</span> : t.go && <button className="quest-go" onClick={() => { setQuests(false); t.go(); }}>하러 가기</button>}
+                </li>
+              ))}
+            </ol>
+          </section>
+        </div>
+      )}
 
       <div className="home-bottom">
-        <p className="home-hint">{hint}</p>
-        {!over && <button className="wa-btn glow full" onClick={onMake}>꿈 만들기</button>}
+        {over && <p className="home-hint">{hint}</p>}
+        {/* 왼쪽: 오늘 할 일(진행 점), 오른쪽: 꿈 만들기 */}
+        {!over && (
+          <div className="home-actions">
+            <button className={`quest-btn ${doneCount === tasks.length ? "all" : ""}`} onClick={() => setQuests(true)} aria-label={`오늘 할 일 ${tasks.length}개 중 ${doneCount}개 함`}>
+              <span>오늘 할 일</span>
+              <span className="pips" aria-hidden="true">{tasks.map((t, k) => <i key={k} className={t.done ? "on" : ""} />)}</span>
+            </button>
+            <button className="wa-btn glow full" onClick={onMake}>꿈 만들기</button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -983,7 +1092,7 @@ function Pic({ src, alt, active }) {
   );
 }
 
-function Book({ role, assistant, entry, spine, onClose, onWhatIf }) {
+function Book({ role, assistant, entry, spine, owner, onClose, onWhatIf }) {
   const n = entry.nightmare;
   const tp = n.turningPoint;
   const pages = useMemo(() => ["cover", ...n.scenes.map((_, k) => k), "whatif"], [n]);
@@ -1045,7 +1154,7 @@ function Book({ role, assistant, entry, spine, onClose, onWhatIf }) {
             )}
           </div>
         )}
-        {page === "whatif" && <WhatIf role={role} assistant={assistant} initial={entry.whatIf} onSave={(w) => { onWhatIf(w); setShelving(true); setTimeout(onClose, 900); }} />}
+        {page === "whatif" && <WhatIf role={role} assistant={assistant} owner={owner} initial={entry.whatIf} onSave={(w) => { onWhatIf(w); setShelving(true); setTimeout(onClose, 900); }} />}
       </>
     );
   };
@@ -1097,21 +1206,35 @@ function Book({ role, assistant, entry, spine, onClose, onWhatIf }) {
   );
 }
 
-// What if 카드 — 1저자 Pipeline 문서의 두 질문 (꿈을 본 뒤): 위험하다고 느끼는지와 이유, 현실이 될 수 있을지
-function WhatIf({ role, assistant, initial, onSave }) {
+// What if 카드 — 꿈을 읽은 뒤의 되돌아보기 질문 6개 (2026-12-16 선명 전달, 그 전에는 두 질문이었다).
+// 한 번에 하나씩 묻는다. 글로 쓰는 질문에는 예시 답을 주지 않고(답을 이끌지 않게), "실제로 일어날 수 있을까"만 셋 중에 고른다.
+// 답 저장 모양: { v: 2, risk, riskWhy, real, feeling, found, exaggerated, at }. 예전 답({ danger, why, real, realWhy })은 대시보드가 따로 읽는다.
+const REFLECT = [
+  { k: "risk", child: "어떤 부분이 위험하다고 생각해?", parent: "어떤 부분이 위험하다고 생각하세요?" },
+  { k: "riskWhy", child: "왜 위험하다고 생각해?", parent: "왜 위험하다고 생각하세요?" },
+  { k: "real", child: "실제로 일어날 수 있을까?", parent: "실제로 일어날 수 있을까요?", pick: { child: ["그럴 것 같아", "모르겠어", "아닐 것 같아"], parent: ["그럴 것 같아요", "모르겠어요", "아닐 것 같아요"] } },
+  { k: "feeling", child: "어떤 감정이 들어?", parent: "어떤 감정이 드세요?" },
+  { k: "found", child: "새롭게 발견한 점은?", parent: "새롭게 발견한 점이 있나요?" },
+  { k: "exaggerated", child: "과장된 부분은?", parent: "과장됐다고 느낀 부분이 있나요?" },
+];
+const MIN_CHARS = 10; // 글로 쓰는 질문은 이만큼은 써야 넘어간다 (빈칸·띄어쓰기 빼고)
+function WhatIf({ role, assistant, owner, initial, onSave }) {
   const parent = role === "parent";
-  const [danger, setDanger] = useState(initial?.danger || "");
-  const [why, setWhy] = useState(initial?.why || "");
-  const [real, setReal] = useState(initial?.real || "");
-  const [realWhy, setRealWhy] = useState(initial?.realWhy || "");
-  const Q = parent
-    ? { a: "이 악몽이 위험하다고 느껴지세요?", aw: "어떤 부분에서 그런가요? (아니라면 왜 아닌가요?)", b: "이 악몽이 현실이 될 수도 있을까요?", bw: "그렇게 생각하는 이유는요?" }
-    : { a: "이 꿈, 위험하다고 느껴졌어?", aw: "어떤 부분이 그랬어? 아니라면 왜 아니야?", b: "이 꿈이 진짜로 일어날 수도 있을까?", bw: "왜 그렇게 생각해?" };
-  const pick = (value, set, options) => (
-    <div className="seg" role="radiogroup">
-      {options.map((x) => <button key={x} role="radio" aria-checked={value === x} className={value === x ? "on" : ""} onClick={() => set(x)}>{x}</button>)}
-    </div>
-  );
+  const who = parent ? "parent" : "child";
+  const [ans, setAns] = useState(() => Object.fromEntries(REFLECT.map((q) => [q.k, initial?.v === 2 ? initial[q.k] || "" : ""])));
+  const [i, setI] = useState(0);
+  const q = REFLECT[i];
+  const last = i === REFLECT.length - 1;
+  const value = ans[q.k];
+  const count = value.replace(/\s/g, "").length;
+  const ok = q.pick ? Boolean(value) : count >= MIN_CHARS; // 모든 질문에 답해야 한다
+  const set = (v) => setAns((a) => ({ ...a, [q.k]: v }));
+  // 글 칸은 질문이 바뀌어도 같은 칸을 그대로 쓴다(키보드가 내려갔다 올라오지 않게). 고르기 질문으로 갈 때만 키보드를 내린다.
+  const go = (n) => {
+    if (REFLECT[n].pick) document.activeElement?.blur?.();
+    setI(n);
+  };
+  const next = () => (last ? onSave({ v: 2, ...ans, at: Date.now() }) : go(i + 1));
   return (
     <div className="whatif">
       {/* 꿈을 같이 만든 조수가 묻는다 */}
@@ -1119,24 +1242,31 @@ function WhatIf({ role, assistant, initial, onSave }) {
         <Buddy id={assistant?.id} size={52} />
         <div>
           <div className="whatif-eyebrow">What if 카드</div>
-          <h3 className="whatif-h">{parent ? "꿈을 다 읽으셨네요. 어떠셨어요?" : "꿈을 다 읽었네. 어땠어?"}</h3>
+          <h3 className="whatif-h">{owner ? (parent ? `${owner}의 꿈을 다 읽으셨네요. 어떠셨어요?` : `${owner} 꿈을 다 읽었네. 어땠어?`) : parent ? "꿈을 다 읽으셨네요. 어떠셨어요?" : "꿈을 다 읽었네. 어땠어?"}</h3>
         </div>
       </header>
-      <section className="whatif-q">
-        <div className="q"><i>1</i>{Q.a}</div>
-        {pick(danger, setDanger, parent ? ["네", "조금", "아니요"] : ["응", "조금", "아니"])}
-        <textarea rows={2} value={why} onChange={(e) => setWhy(e.target.value)} placeholder={Q.aw} />
-      </section>
-      <section className="whatif-q">
-        <div className="q"><i>2</i>{Q.b}</div>
-        {pick(real, setReal, parent ? ["그럴 것 같아요", "모르겠어요", "아닐 것 같아요"] : ["그럴 것 같아", "모르겠어", "아닐 것 같아"])}
-        <textarea rows={2} value={realWhy} onChange={(e) => setRealWhy(e.target.value)} placeholder={Q.bw} />
+      <ol className="whatif-steps" aria-label={`질문 ${REFLECT.length}개 중 ${i + 1}번째`}>
+        {REFLECT.map((x, k) => <li key={x.k} className={k === i ? "now" : ans[x.k] ? "done" : ""} />)}
+      </ol>
+      <section className="whatif-q one">
+        <div className="q" key={q.k}><i>{i + 1}</i>{q[who]}</div>
+        {q.pick ? (
+          <div className="seg" role="radiogroup">
+            {q.pick[who].map((x) => <button key={x} role="radio" aria-checked={value === x} className={value === x ? "on" : ""} onClick={() => set(x)}>{x}</button>)}
+          </div>
+        ) : (
+          <>
+            <textarea rows={4} value={value} onChange={(e) => set(e.target.value)} placeholder={parent ? "느끼신 그대로 적어 주세요" : "느낀 대로 적어 줘"} />
+            <p className={`whatif-count ${ok ? "ok" : ""}`} aria-live="polite">{ok ? `${count}자` : `${count} / ${MIN_CHARS}자`}</p>
+          </>
+        )}
       </section>
       <footer className="whatif-foot">
-        <p>{parent ? "정답은 없어요. 느낀 그대로 적어 주세요." : "정답은 없어. 느낀 대로 적어 줘."}</p>
-        <button className="wa-btn full" disabled={!danger || !real} onClick={() => onSave({ danger, why, real, realWhy, at: Date.now() })}>
-          다 썼어요
-        </button>
+        <p>{q.pick ? (parent ? "정답은 없어요. 하나를 골라 주세요." : "정답은 없어. 하나를 골라 줘.") : parent ? `정답은 없어요. ${MIN_CHARS}자 넘게 적어 주세요.` : `정답은 없어. ${MIN_CHARS}자 넘게 적어 줘.`}</p>
+        <div className="whatif-nav">
+          <button className="wa-btn ghost" disabled={i === 0} onClick={() => go(i - 1)}>이전</button>
+          <button className="wa-btn" disabled={!ok} onClick={next}>{last ? "다 썼어요" : "다음"}</button>
+        </div>
       </footer>
     </div>
   );

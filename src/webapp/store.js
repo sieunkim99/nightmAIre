@@ -14,7 +14,8 @@ export function studyDay(st) {
   start.setHours(0, 0, 0, 0);
   const now = new Date();
   now.setHours(0, 0, 0, 0);
-  return Math.round((now - start) / 864e5) + 1 + (st.dayShift || 0);
+  // 시작 날짜가 아직 안 왔으면(연구자가 앞날로 넣어 둠) 1일째로 본다
+  return Math.max(1, Math.round((now - start) / 864e5) + 1 + (st.dayShift || 0));
 }
 
 // 서버에서 다시 읽은 꿈들을 화면의 꿈들에 합친다. 악몽·상태는 서버가 정하고, 아직 저장 전인 내 변경(읽음, What if)은 지킨다.

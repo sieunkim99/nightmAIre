@@ -182,7 +182,9 @@ export async function retryDream(p, dreamId) {
 // 장면 그림 주소 붙이기. Supabase 서명 주소는 12시간짜리라 6시간 동안 기억해 두고 다시 쓴다.
 const signed = new Map(); // imgKey → { url, at }
 export async function attachImages(view) {
-  const scenes = (view.state?.dreams || []).flatMap((d) => d.nightmare?.scenes || []).filter((s) => s.imgKey);
+  // 내 꿈과, 가족이 만든 꿈(shared)의 장면 그림
+  const all = [...(view.state?.dreams || []), ...(view.family?.mates || []).flatMap((m) => m.shared || [])];
+  const scenes = all.flatMap((d) => d.nightmare?.scenes || []).filter((s) => s.imgKey);
   const need = [...new Set(scenes.filter((s) => !(signed.get(s.imgKey)?.at > Date.now() - 6 * 3600e3)).map((s) => s.imgKey))];
   if (need.length) {
     try {

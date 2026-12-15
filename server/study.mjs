@@ -152,6 +152,34 @@ async function patchRow(table, id, row) {
   if (error) throw new Error(hint(error.message));
 }
 
+// 연구자가 가족 단위로 정하는 값을 그 가족 모두의 기록(state)에 같은 값으로 적는다.
+//   dreamBy   가족이 같이 정한 "꿈 만들기 약속 시간" ("HH:MM", "" 이면 지운다)
+//   startDate 연구 시작 날짜 ("YYYY-MM-DD"). 그날이 1일째가 된다. 비어 있으면 건드리지 않는다(처음 들어온 날이 1일째).
+// 가족 표에 칸을 더하지 않으려고 각 사람의 state에 둔다 (state는 JSON이라 스키마를 바꾸지 않아도 된다).
+export async function setFamilyPlan(familyId, { dreamBy, startDate } = {}) {
+  const set = {};
+  if (typeof dreamBy === "string") set.dreamBy = /^([01]\d|2[0-3]):[0-5]\d$/.test(dreamBy) ? dreamBy : "";
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(startDate || ""));
+  // 그날 한국 시각 낮 12시로 적는다: 서버 시간대(UTC)와 참여자 폰의 시간대가 달라도 같은 날짜로 읽힌다
+  if (m) set.startedAt = Date.UTC(+m[1], +m[2] - 1, +m[3], 3);
+  if (!Object.keys(set).length) return {};
+  let ids;
+  if ((await ready()) === "supabase") {
+    const { data, error } = await supabase.from("participants").select("id").eq("family_id", familyId);
+    if (error) throw new Error(error.message);
+    ids = data.map((x) => x.id);
+  } else ids = readLocal().participants.filter((x) => x.familyId === familyId).map((x) => x.id);
+  for (const id of ids) {
+    await withLock(id, async () => {
+      const p = await findById(id);
+      const next = { ...(p.state || {}), ...set };
+      if (!next.dreamBy) delete next.dreamBy;
+      await writeState(id, next);
+    });
+  }
+  return set;
+}
+
 // patch: { label?, note?, test? }
 export async function updateFamily(id, patch = {}) {
   const row = {};
@@ -236,7 +264,8 @@ async function findOne(col, val) {
   return { ...p, state: p.state || {}, family: { label: f?.label, test: f?.test } };
 }
 
-// 같은 가족의 다른 사람들이 만든 꿈 개수 (내용은 주지 않는다)
+// 같은 가족의 다른 사람들이 만든 꿈. 개수와, 다 만들어진 꿈의 이야기(shared)를 준다.
+// 가족끼리 서로의 꿈을 읽고 되돌아보기 카드를 쓴다. 그 사람이 넣은 재료·사진·그 사람이 쓴 카드(whatIf)·생성 기록은 주지 않는다.
 export async function familyMates(p) {
   let rows;
   if ((await ready()) === "supabase") {
@@ -249,7 +278,10 @@ export async function familyMates(p) {
     .map((x) => {
       const dreams = (x.state?.dreams || []).filter((d) => COUNTED.has(d.status));
       // sent: 보낸 시각들 (앱이 자기 시간대로 '오늘 몇 개'를 센다)
-      return { role: x.role, name: x.name, relation: x.relation || "", dreams: dreams.length, sent: dreams.map((d) => d.sentAt).filter(Boolean) };
+      const shared = dreams
+        .filter((d) => d.nightmare && (d.status === "arrived" || d.status === "shelved"))
+        .map((d) => ({ id: d.id, day: d.day, assistant: d.assistant, sentAt: d.sentAt, status: "shared", nightmare: d.nightmare }));
+      return { role: x.role, name: x.name, relation: x.relation || "", dreams: dreams.length, sent: dreams.map((d) => d.sentAt).filter(Boolean), shared };
     });
 }
 const COUNTED = new Set(["brewing", "arrived", "shelved"]);
@@ -309,7 +341,9 @@ function cleanWhatIf(w) {
 }
 
 // 앱이 보낸 상태를 저장된 상태에 합친다.
-//   앱이 정하는 것: 새 꿈의 재료, What if 답, 도착한 꿈을 읽음(shelved)으로 바꾸기, 시작일
+//   앱이 정하는 것: 새 꿈의 재료, What if 답, 도착한 꿈을 읽음(shelved)으로 바꾸기, 시작일,
+//                  가족의 꿈에 쓴 되돌아보기 카드(reflections: { 꿈 id: 답 }). 쓴 사람의 기록에만 남고 꿈 주인에게는 주지 않는다.
+//   연구자가 정하는 것: 꿈 만들기 약속 시간(dreamBy, "HH:MM"). 앱은 바꾸지 못한다.
 //   서버만 정하는 것: 악몽 내용, 생성 상태(gen), 만드는 중 → 도착·실패
 // 돌려주는 added는 이번에 새로 들어온 꿈 (서버가 생성을 시작한다).
 function mergeState(old = {}, s = {}) {
@@ -330,8 +364,17 @@ function mergeState(old = {}, s = {}) {
     const status = cur.status === "arrived" && d.status === "shelved" ? "shelved" : cur.status;
     dreams[k] = { ...cur, whatIf, status };
   }
+  const reflections = { ...(old.reflections || {}) };
+  if (s.reflections && typeof s.reflections === "object") {
+    for (const [id, w] of Object.entries(s.reflections).slice(0, MAX_DREAMS)) {
+      const clean = /^[a-z0-9]{4,24}$/i.test(id) ? cleanWhatIf(w) : undefined;
+      if (clean) reflections[id] = clean;
+    }
+  }
   return {
     state: {
+      ...(old.dreamBy ? { dreamBy: old.dreamBy } : {}),
+      ...(Object.keys(reflections).length ? { reflections } : {}),
       welcomed: Boolean(old.welcomed || s.welcomed || s.assistant),
       startedAt: old.startedAt || (Number.isFinite(s.startedAt) ? s.startedAt : null),
       dayShift: Number.isFinite(s.dayShift) ? Math.max(0, Math.min(14, s.dayShift)) : old.dayShift || 0,

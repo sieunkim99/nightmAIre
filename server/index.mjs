@@ -15,7 +15,7 @@ import { runPipeline, INPUT_FIELDS, PROFILES } from "./pipeline/index.mjs";
 import { VALIDATOR_CRITERIA } from "./pipeline/prompts.mjs";
 import { RISKS } from "./pipeline/policy.mjs";
 import pipelineExamples from "./pipeline/data/examples.json" with { type: "json" };
-import { findByCode, findById, saveState, selectFuture, publicView, familyMates, studyStorage, createFamily, listFamilies, updateFamily, deleteFamily, updateParticipant } from "./study.mjs";
+import { findByCode, findById, saveState, selectFuture, publicView, familyMates, setFamilyPlan, studyStorage, createFamily, listFamilies, updateFamily, deleteFamily, updateParticipant } from "./study.mjs";
 import { initDreamJobs, startDream, reviveStale, retryDream, attachImages } from "./dreamJobs.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -332,7 +332,9 @@ admin.post("/families", async (req, res) => {
 admin.patch("/families/:id", async (req, res) => {
   try {
     const r = await updateFamily(req.params.id, req.body || {});
-    r ? res.json(r) : res.status(404).json({ error: "not found" });
+    // 꿈 만들기 약속 시간과 시작 날짜는 가족 모두의 기록에 적는다
+    const t = r ? await setFamilyPlan(req.params.id, req.body || {}) : {};
+    r ? res.json({ ...r, ...t }) : res.status(404).json({ error: "not found" });
   } catch (err) {
     fail(res, "admin family")(err);
   }

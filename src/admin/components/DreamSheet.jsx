@@ -110,7 +110,13 @@ function Dream({ d, imgs }) {
 
         <Section title="What if 카드">
           {d.whatIf ? (
-            <Defs rows={[["위험하다고 느낌", d.whatIf.danger], ["이유", d.whatIf.why || "(안 씀)"], ["현실이 될까", d.whatIf.real], ["이유", d.whatIf.realWhy || "(안 씀)"], ["쓴 때", fmtTime(d.whatIf.at)]]} />
+            d.whatIf.v === 2 ? (
+              // 질문 6개 (2026-12-16부터)
+              <Defs rows={reflectRows(d.whatIf)} />
+            ) : (
+              // 예전 두 질문으로 받은 답
+              <Defs rows={[["위험하다고 느낌", d.whatIf.danger], ["이유", d.whatIf.why || "(안 씀)"], ["현실이 될까", d.whatIf.real], ["이유", d.whatIf.realWhy || "(안 씀)"], ["쓴 때", fmtTime(d.whatIf.at)]]} />
+            )
           ) : (
             <p className="text-sm text-muted-foreground">아직 쓰지 않았어요.</p>
           )}
@@ -121,6 +127,9 @@ function Dream({ d, imgs }) {
 }
 
 // 옆 패널: 한 사람의 꿈 전부 (재료 답, 악몽, 검증 결과, What if 답)
+// 되돌아보기 카드(질문 6개)의 답을 표의 줄로
+const reflectRows = (w) => [["위험하다고 생각한 부분", w.risk || "(안 씀)"], ["왜 위험한지", w.riskWhy || "(안 씀)"], ["실제로 일어날까", w.real || "(안 고름)"], ["든 감정", w.feeling || "(안 씀)"], ["새롭게 발견한 점", w.found || "(안 씀)"], ["과장된 부분", w.exaggerated || "(안 씀)"], ["쓴 때", fmtTime(w.at)]];
+
 export function DreamSheet({ person: p, code, onClose }) {
   const dreams = [...(p.state?.dreams || [])].reverse();
   const [imgs, setImgs] = useState({});
@@ -142,6 +151,17 @@ export function DreamSheet({ person: p, code, onClose }) {
           <Accordion type="multiple" defaultValue={dreams.filter(needsLook).map((d) => d.id)} className="grid gap-3">
             {dreams.map((d) => <Dream key={d.id} d={d} imgs={imgs[d.id]} />)}
           </Accordion>
+          {/* 가족의 꿈을 읽고 쓴 카드. 쓴 사람의 기록에만 있고, 꿈 주인의 앱에는 보이지 않는다. */}
+          {Object.keys(p.state?.reflections || {}).length > 0 && (
+            <div className="mt-6 grid gap-4">
+              <h3 className="text-sm font-semibold">가족의 꿈에 쓴 카드 <span className="font-normal text-muted-foreground">(꿈 주인에게는 보이지 않음)</span></h3>
+              {Object.entries(p.state.reflections).map(([id, w]) => {
+                const owner = (p.family.participants || []).find((x) => (x.state?.dreams || []).some((d) => d.id === id));
+                const title = owner?.state.dreams.find((d) => d.id === id)?.nightmare?.title;
+                return <Section key={id} title={`${owner ? `${owner.name}의 꿈` : "가족의 꿈"}: ${title || id}`}><Defs rows={reflectRows(w)} /></Section>;
+              })}
+            </div>
+          )}
         </div>
       </SheetContent>
     </Sheet>
