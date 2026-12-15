@@ -678,3 +678,114 @@ button.bk:active { transform: translateY(-6px) rotate(-2deg); }
 .whatif-private { margin: -6px 0 14px; padding: 7px 10px; font-size: 12.5px; line-height: 1.45; color: var(--ink); background: color-mix(in srgb, var(--spine) 10%, transparent); border: 1.5px dashed var(--spine); border-radius: var(--wob); word-break: keep-all; }
 .wa.kb .whatif-private { display: none; }
 .quest-sheet small.quest-private { margin-top: 3px; color: var(--acc); word-break: keep-all; }
+
+/* Optional dream-director rehearsal: existing night/storybook world, no network or real dream records. */
+.wa .director-intro{padding:22px 20px 18px;background:radial-gradient(ellipse at 50% 12%,#51446f 0,#28243e 48%,#171729 100%);color:#f6f0fb;gap:12px;overflow-y:auto;scrollbar-width:thin;}
+.director-top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-right:38px;min-height:26px}
+.director-kicker,.director-count{font-size:12px;letter-spacing:.02em;color:#e8d6a6}
+.director-progress{display:flex;gap:6px}
+.director-progress span{height:4px;border-radius:4px;flex:1;background:#625679}
+.director-progress span.done{background:#f0d49c}
+.director-content{display:grid;gap:9px;align-content:start;animation:director-in .25s ease-out}
+.director-buddy{display:flex;align-items:center;gap:8px;font-size:12px;color:#ddd0ef}
+.director-buddy svg{flex:none}
+.director-title{font-family:"Gowun Dodum",sans-serif;font-size:25px;line-height:1.3;font-weight:400;margin:0;color:#fff4d8}
+.director-title:focus{outline:none}
+.director-role{margin:0;font-size:17px;color:#f4dba4}
+.director-copy{font-size:14px;line-height:1.6;color:#eee6f5;margin:0;word-break:keep-all}
+.director-art{width:100%;max-height:160px;display:block}
+.director-note{display:grid;gap:5px;padding:12px 13px;border:1px dashed #a699c4;border-radius:15px;background:#ffffff0a;font-size:13px;line-height:1.5}
+.director-note b{color:#f3d9a5}
+.director-note small,.director-small{font-size:12px;color:#ddd1ec;line-height:1.5;margin:0}
+.director-actions{display:grid;gap:8px;margin-top:auto;padding-top:5px;flex-shrink:0}
+.director-nav{display:flex;align-items:center;justify-content:space-between;min-height:38px}
+.director-link,.director-replay{font:inherit;border:0;background:transparent;color:#f2e8ff;cursor:pointer;text-decoration:underline;text-underline-offset:3px;padding:9px 7px;font-size:12px}
+.director-replay{color:#f5e3bd;padding:4px 8px;border:1px solid #e7cfa98c;border-radius:12px;text-decoration:none;white-space:nowrap}
+@keyframes director-in{from{opacity:.4;transform:translateY(5px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.director-content{animation:none}}
+@media(max-height:660px){.director-intro{gap:8px!important;padding:16px!important}.director-art{max-height:110px}.director-title{font-size:22px}.director-buddy svg{width:42px;height:42px}.director-content{gap:7px}}
+
+/* Shared discrete controls: native radios support keyboard and touch. */
+.future-levers{display:grid;gap:12px;width:100%;color:inherit}
+.future-levers fieldset{border:0;margin:0;padding:0;min-width:0}
+.future-levers legend{font-weight:700;margin-bottom:10px;font-size:15px}
+.lever{position:relative}
+.lever-rail{position:relative;height:36px;margin:0 16.66%}
+.lever-rail::before{content:"";position:absolute;left:0;right:0;top:15px;height:6px;border-radius:4px;background:#4b4466}
+.lever-fill{position:absolute;left:0;top:15px;height:6px;border-radius:4px;background:#f4d47c;width:calc(var(--i)*50%);transition:width .25s ease}
+.lever-knob{position:absolute;top:3px;left:calc(var(--i)*50%);width:30px;height:30px;margin-left:-15px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff0b8,#e8b94a);border:2px solid #fff4d8;box-shadow:0 0 18px rgba(244,212,124,.6),0 3px 0 #9a7a2a;transition:left .25s ease}
+.lever-knob.idle{opacity:.7}
+.lever-rail i.tick{position:absolute;top:12px;width:2px;height:12px;background:#8f80ab;margin-left:-1px}
+.lever-hint{margin:2px 0 0;padding:7px 10px;border-radius:10px;background:rgba(0,0,0,.22);font-size:13px;color:#f2e8ff}
+@media(prefers-reduced-motion:reduce){.lever-fill,.lever-knob{transition:none}}
+.lever-stops{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
+.lever-stops span{display:flex;align-items:flex-start;justify-content:center;text-align:center;min-height:44px;padding:4px 2px;font-size:13px;line-height:1.35;color:#d6c7e6}
+.lever-stops input:checked+span{color:#f4d47c;font-weight:600}
+.lever-stops input:focus-visible+span{outline:3px solid #fff;outline-offset:2px;border-radius:8px}
+.lever-stops input:disabled+span{opacity:.6;cursor:wait}
+.lever-stops input{position:absolute;opacity:0;width:1px;height:1px}
+.lever-stops label{position:relative;cursor:pointer;min-width:0}
+.chat-input.levers-input,.wa.kb .chat-input.levers-input{height:auto;max-height:55%;overflow-y:auto;flex-shrink:1;min-height:180px}
+.levers-input p{margin:0;font-size:12px;line-height:1.5}
+.future-setting{padding:12px;border:1px solid #ac99c8;border-radius:12px}
+
+/* Director identity and noticing: a notebook, not a quiz or a reward. */
+.director-credit{display:grid;gap:6px;text-align:center;padding:16px;border-block:1px solid #c5ac7d;color:#e8d9f2;font-size:12px;line-height:1.6}
+.director-credit b{font-size:22px;color:#f6dda5;font-weight:400}
+.preview-home{gap:18px;justify-content:center;overflow-y:auto;padding:28px 24px}
+.preview-home .wa-logo{font-size:40px;margin:0}
+.preview-home .wa-h{margin:0}
+.preview-home .director-link{text-align:center}
+.demo-banner{position:absolute;inset:0 0 auto;height:36px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;background:#ead6ac;color:#302944;font-size:11px;z-index:70}
+.demo-banner a{color:inherit;padding:8px;font-size:12px}
+.demo-session>.wa-screen,.demo-session .wa-screen{top:36px}
+.preview-home a.wa-btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box}
+/* 감독 온보딩: 몰입 요소 (부엉 말풍선, 수첩, 담기 전후 비교, 이유 카드) */
+.director-buddy{align-items:flex-start}
+.director-owl{margin:0;padding:8px 11px;border:1px solid #a699c4;border-radius:4px 14px 14px 14px;background:#ffffff12;font-size:13px;line-height:1.5;color:#f6eefb;word-break:keep-all;overflow-wrap:break-word}
+.director-owl small{display:block;font-size:11px;color:#f2d59b;margin-bottom:1px}
+
+/* 감독 온보딩 v3: 화면당 한 가지, 눌러서 알아가기 */
+.director-copy b{color:#f6dda5;font-weight:400}
+.director-chat{display:grid;gap:8px;padding:14px;border-radius:16px;background:#ffffff0d;border:1px solid #a699c4}
+.director-chat span{max-width:82%;padding:9px 12px;border-radius:14px;font-size:14px;line-height:1.4;word-break:keep-all}
+.director-chat .me{justify-self:end;background:#f0d49c;color:#2a2340;border-bottom-right-radius:4px}
+.director-chat .ai{justify-self:start;background:#4a3f66;color:#f6eefb;border-bottom-left-radius:4px}
+.director-chips{display:flex;flex-wrap:wrap;gap:8px}
+.director-chip{min-height:44px;padding:9px 13px;border:1.5px solid #8f80ab;border-radius:22px;background:#342c4a;color:#f8f0ff;font:inherit;font-size:13px;cursor:pointer;word-break:keep-all}
+.director-chip[aria-pressed=true]{border-color:#f5dca3;background:#514366;box-shadow:inset 0 0 0 1px #f5dca3}
+.director-chip[aria-pressed=true]::before{content:"✓ "}
+.director-chips.fixed span{padding:7px 11px;border:1px dashed #a699c4;border-radius:18px;font-size:12px;color:#ddd1ec}
+.director-asks{list-style:none;margin:0;padding:0;display:grid;gap:9px}
+.director-asks li{display:flex;gap:10px;align-items:center;padding:11px 13px;border-radius:14px;background:#f8eed8;color:#40334c;font-size:15px;line-height:1.4;word-break:keep-all}
+.director-asks i{flex:none;width:24px;height:24px;border-radius:50%;background:#c5a77d;color:#fff;font-style:normal;font-size:13px;display:grid;place-items:center}
+
+/* 온보딩 10장: 악몽 프로덕션 촬영장 */
+.director-promise{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border:1.5px solid #f4d47c;border-radius:14px;background:rgba(244,212,124,.12)}
+.director-promise svg{flex:none;margin-top:2px}
+.director-promise p{margin:0;font-size:13px;line-height:1.5}
+.director-promise p>b:first-child{display:block;color:#f4d47c}
+.director-pairs{display:grid;gap:8px}
+.director-pairs>div{display:grid;grid-template-columns:1fr 22px 1fr;gap:6px;align-items:center}
+.director-pairs span{padding:10px 6px;border:1.5px solid #8f80ab;border-radius:14px;background:#342c4a;font-size:13px;text-align:center}
+.director-pairs span.on{border-color:#f5dca3;background:#514366;box-shadow:inset 0 0 0 1px #f5dca3}
+.director-pairs i{color:#f4d47c;text-align:center;font-style:normal}
+.director-banner{display:grid;gap:4px;padding:12px 14px;border:1.5px solid #f4d47c;border-radius:14px;background:rgba(244,212,124,.14);text-align:center;font-size:13px}
+.director-banner b{color:#f4d47c;font-family:"Gowun Dodum",sans-serif;font-size:20px;font-weight:400}
+.director-crew{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.director-crew span{display:flex;gap:6px;align-items:center;padding:4px 10px;border:1.5px solid #8f80ab;border-radius:22px;background:#342c4a;font-size:12px}
+.director-sources{display:grid;gap:8px}
+.director-sources button{display:grid;gap:3px;text-align:left;min-height:44px;padding:11px 14px;border:1.5px solid #8f80ab;border-radius:14px;background:#342c4a;color:#f8f0ff;font:inherit;font-size:14px;cursor:pointer}
+.director-sources small{color:#f4d47c;font-size:12px}
+.director-sources button[aria-pressed=true]{border-color:#f5dca3;background:#514366;box-shadow:inset 0 0 0 1px #f5dca3}
+.director-sources button:focus-visible{outline:2px solid #fff1bd;outline-offset:3px}
+.director-notebook{display:grid;gap:6px;padding:14px 16px;border-left:8px solid #8a6a4a;border-radius:6px 14px 14px 6px;background:#f8eed8;color:#40334c;font-size:14px}
+.director-notebook b{font-size:12px;color:#8a6a4a}.director-notebook .todo{color:#7b6f85}
+.director-picks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.director-picks button{display:flex;flex-direction:column;align-items:center;gap:2px;min-height:44px;padding:12px 6px;border:1.5px solid #8f80ab;border-radius:14px;background:#342c4a;color:#f8f0ff;font:inherit;cursor:pointer}
+.director-picks small{font-size:11px;color:#d6c7e6}
+.director-picks button[aria-pressed=true]{border-color:#f5dca3;background:#514366;box-shadow:inset 0 0 0 1px #f5dca3}
+.director-picks button:focus-visible{outline:2px solid #fff1bd;outline-offset:3px}
+.director-quote{margin:0;padding:12px 14px;border:1.5px solid #8a7bd1;border-radius:14px;font-family:"Gowun Dodum",sans-serif;font-size:16px;color:#cfc6f0}
+.director-dialog{padding:14px;border:1px solid #a699c4;border-radius:16px;background:rgba(20,16,40,.55);font-family:"Gowun Dodum",sans-serif;font-size:16px;line-height:1.6;color:#fff4d8}
+.director-answer{padding:12px;border:1.5px solid #8f80ab;border-radius:12px;background:#2a2342;font-size:14px}

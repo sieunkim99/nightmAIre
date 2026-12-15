@@ -466,9 +466,11 @@ if (PROD) {
 // Vite와 충돌한 적이 있음. 개발용 API 포트는 전용 변수(NIGHTMAIRE_API_PORT)로만 바꾼다.
 const PORT =
   process.env.NIGHTMAIRE_API_PORT || (PROD && process.env.PORT) || 5799;
-const server = app.listen(PORT, () => {
+const server = app.listen(Number(PORT), () => {
+  const actualPort = server.address().port;
+  if (process.send) process.send({ type: "listening", port: actualPort });
   console.log(
-    `[nightmAIre] server on http://localhost:${PORT} (${liveMode() ? "LIVE" : "DEMO"} mode, model: ${MODEL}${imagesEnabled() ? `, images: ${IMAGE_MODEL}` : ""}${ACCESS_CODE ? ", access code ON" : ""}, storage: ${storageMode})`,
+    `[nightmAIre] API listening on port ${actualPort} (${liveMode() ? "LIVE" : "DEMO"} mode, model: ${MODEL}${imagesEnabled() ? `, images: ${IMAGE_MODEL}` : ""}${ACCESS_CODE ? ", access code ON" : ""}, storage: ${storageMode})`,
   );
 });
 // 파이프라인 한 번이 5분 안팎이라 Node 기본 요청 제한(5분)을 늘린다

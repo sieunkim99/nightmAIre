@@ -4,8 +4,8 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "concurrently -k -n server,web \"node server/index.mjs\" \"vite --port 5173 --strictPort\"",
-    "dev:demo": "DEMO_MODE=1 npm run dev",
+    "dev": "node scripts/dev.mjs",
+    "dev:demo": "npm run dev",
     "server": "node server/index.mjs",
     "start": "NODE_ENV=production node server/index.mjs",
     "build": "vite build",
@@ -13,7 +13,8 @@
     "eval": "node eval/run.mjs",
     "eval:report": "node eval/report.mjs",
     "eval:v3": "node eval/v3/run.mjs",
-    "eval:v3:report": "node eval/v3/report.mjs"
+    "eval:v3:report": "node eval/v3/report.mjs",
+    "dev:live": "node scripts/dev.mjs --live"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.70.0",

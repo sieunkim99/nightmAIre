@@ -1,3 +1,7 @@
+import demoDreams from "./demoDreams.json";
+import {createDemoSession} from "./demoSession.js";
+import FutureLevers from "./FutureLevers.jsx";
+import {describeFutureControls} from "../../shared/futureControls.mjs";
 // nightmAIre 웹앱 (기본 화면 /) — 7일 가정 연구용 참여자 화면, 모바일 우선.
 // 홈(지금까지 만든 꿈 목록) → 꿈 만들기 → 이번 꿈의 조수 고르기 → 대화로 재료 모으기(하루 한 번 이상) → 악몽이 동화책으로 도착 → 읽고 돌아보기 카드.
 // 대화는 정해진 대본. 재료를 보내면 서버가 뒤에서 악몽을 만들고(server/dreamJobs.mjs), 앱은 기록을 주기적으로 다시 읽어 도착을 알아챈다.
@@ -7,6 +11,7 @@ import { studyDay, DAYS, spineOf, mergeDreams, isDream } from "./store.js";
 import { takeCode, forgetCode, fetchMe, saveSoon, retryDream, selectFuture, readPhoto } from "./studyApi.js";
 import { sfx, ambient, unlock, isMuted, setMuted, onMuted } from "./sound.js";
 import QuestionArt from "./QuestionArt.jsx";
+import DirectorOnboarding from "./DirectorOnboarding.jsx";
 import "./webapp.css";
 
 // 들어오는 길은 하나: 연구팀이 준 개인 링크(/?c=코드). 기록은 서버에 저장된다. 링크 없이 열면 안내만 보인다.
@@ -91,12 +96,13 @@ function useKeyboardViewport() {
   return kb;
 }
 
-export default function WebApp() {
+export default function WebApp({demoRole}) {
+  const demo=useMemo(()=>demoRole?createDemoSession(demoRole,demoDreams):null,[demoRole]);
   const kb = useKeyboardViewport();
   const land = useLandscapePhone();
-  const [code] = useState(() => takeCode());
-  const [mode, setMode] = useState(() => (code ? "loading" : "gate"));
-  const [me, setMe] = useState(null);
+  const [code] = useState(() => demo ? null : takeCode());
+  const [mode, setMode] = useState(() => (demo ? "study" : code ? "loading" : "gate"));
+  const [me, setMe] = useState(() => demo?.view() || null);
   const [tries, setTries] = useState(0);
   const [veil, setVeil] = useState(false); // 스플래시가 걷히는 중: 홈을 밑에 깔아 두고 그 위에서 스플래시를 서서히 지운다
 
@@ -131,11 +137,11 @@ export default function WebApp() {
         profile={{ role: me.role, name: me.name, band: me.band }}
         initial={{ ...me.state, role: me.role, band: me.band }}
         mates={me.family?.mates || []}
-        sync={() => fetchMe(code)}
-        retry={(id) => retryDream(code, id)}
-        choose={(id,selection)=>selectFuture(code,id,selection)}
-        readPhoto={(image) => readPhoto(code, image)}
-        persist={(s, onStatus) => saveSoon(code, { welcomed: s.welcomed, startedAt: s.startedAt, dayShift: s.dayShift, dreams: s.dreams, reflections: s.reflections }, onStatus)}
+        sync={() => demo ? demo.sync() : fetchMe(code)}
+        retry={(id) => demo ? demo.retry(id) : retryDream(code, id)}
+        choose={(id,selection)=>demo ? demo.choose(id,selection) : selectFuture(code,id,selection)}
+        readPhoto={(image) => demo ? Promise.reject(new Error("데모에서는 사진을 읽지 않아요.")) : readPhoto(code, image)}
+        persist={(s, onStatus) => demo ? demo.persist(s,onStatus) : saveSoon(code, { welcomed: s.welcomed, directorIntroSeen: s.directorIntroSeen, startedAt: s.startedAt, dayShift: s.dayShift, dreams: s.dreams, reflections: s.reflections }, onStatus)}
       />
     );
   else if (mode === "loading") body = null; // 스플래시는 아래에서 따로 그린다 (걷히는 동안에도 같은 화면이 이어지게)
@@ -151,7 +157,8 @@ export default function WebApp() {
         if (b && !b.disabled && b.dataset.sfx !== "none") sfx(b.dataset.sfx || "tap");
       }}
     >
-      <div className="wa-phone">
+      <div className={"wa-phone"+(demo?" demo-session":"")}>
+        {demo&&<div className="demo-banner"><span>데모 · 연구 기록으로 전송하지 않아요</span><a href="/">나가기</a></div>}
         {body}
         {(mode === "loading" || veil) && <Splash leaving={veil} />}
         <SoundButton />
@@ -274,7 +281,7 @@ function Gate({ mode, onRetry }) {
 function Studio({ profile, initial, mates: mates0, sync, retry, choose, readPhoto, persist }) {
   const [st, setSt] = useState(initial);
   const [saveStatus, setSaveStatus] = useState("");
-  const [screen, setScreen] = useState("home");
+  const [screen, setScreen] = useState(() => profile.role === "child" && !initial?.directorIntroSeen && !(initial?.dreams || []).length ? "director-intro" : "home");
   const [openId, setOpenId] = useState(null);
   const [openMate, setOpenMate] = useState(null); // 읽고 있는 가족의 꿈 { m: 가족 순번, id }
   const [buddyId, setBuddyId] = useState(null); // 이번 꿈을 같이 만드는 조수
@@ -309,7 +316,7 @@ function Studio({ profile, initial, mates: mates0, sync, retry, choose, readPhot
   // 주기적으로 다시 읽는다: 꿈 도착, 가족의 꿈 개수. 화면이 가려져 있으면 쉰다. 재료를 모으는 동안에는 읽지 않는다.
   const brewing = dreams.some((d) => d.status === "brewing");
   useEffect(() => {
-    if (screen === "chat" || screen === "pick") return;
+    if (screen === "chat" || screen === "pick" || screen === "director-intro") return;
     let alive = true;
     const tick = () => document.visibilityState === "visible" && sync().then((m) => alive && absorb(m)).catch(() => {});
     const id = setInterval(tick, brewing ? POLL_BREWING_MS : POLL_IDLE_MS);
@@ -333,7 +340,10 @@ function Studio({ profile, initial, mates: mates0, sync, retry, choose, readPhot
   useEffect(() => () => ambient(false), []);
 
   let body;
-  if (screen === "pick")
+  const leaveDirectorIntro = (next) => {if (!st?.directorIntroSeen) update({directorIntroSeen:true});setScreen(next);};
+  if (screen === "director-intro")
+    body = <DirectorOnboarding name={name} onExit={()=>leaveDirectorIntro("home")} onStart={()=>leaveDirectorIntro(day>DAYS?"home":"pick")} renderBuddy={(id,size)=><Buddy id={id} size={size}/>}/>;
+  else if (screen === "pick")
     body = (
       <Pick
         role={role}
@@ -451,6 +461,7 @@ function Studio({ profile, initial, mates: mates0, sync, retry, choose, readPhot
         }}
         saveStatus={saveStatus}
         onMake={() => setScreen("pick")}
+        onIntro={role==="child"?()=>setScreen("director-intro"):undefined}
         onOpen={(id) => {
           setOpenId(id);
           const d=dreams.find(d=>d.id===id); setScreen(d?.status==="choosing"?"future":d?.nightmare?"read":"notice");
@@ -513,7 +524,7 @@ function Pick({ role, first, initial, onBack, onDone }) {
     <div className="wa-screen wa-night">
       <div className="stars" />
       <BackButton className="back-home" onClick={onBack} />
-      <h2 className="wa-h">{p ? "이번 꿈은 어느 조수와 만들까요?" : "이번 꿈은 누구랑 만들까?"}</h2>
+      <h2 className="wa-h">{p ? "이번 꿈은 어느 조수와 만들까요?" : "감독님, 이번 꿈은 누구랑 만들까?"}</h2>
       <p className="wa-sub left">
         {first
           ? p ? "조수가 오늘 이야기를 물어보고, 꿈 공장에 재료를 전해 줘요. 꿈을 만들 때마다 다른 조수를 고를 수 있어요." : "조수가 오늘 이야기를 물어보고 꿈 공장에 재료를 전해 줘. 꿈을 만들 때마다 다른 조수를 골라도 돼."
@@ -561,7 +572,7 @@ const STATUS = {
 // 악몽이 없는 꿈의 카드 제목 [아이, 보호자]
 const NO_TITLE = {
   brewing: ["꿈을 만드는 중", "꿈을 만드는 중이에요"],
-  choosing: ["미래 조종기가 준비됐어!", "상상할 미래를 골라 주세요"],
+  choosing: ["고른 설정으로 이야기가 왔어!", "상상할 미래를 골라 주세요"],
   skipped: ["이번 꿈은 건너뛰었어", "이번 꿈은 건너뛰었어요"],
   failed: ["꿈이 도착하지 못했어", "꿈이 도착하지 못했어요"],
   held: ["꿈으로 만들지 않은 이야기", "꿈으로 만들지 않은 이야기"],
@@ -630,7 +641,7 @@ const mateLabel = (m) => (m.role === "parent" ? m.relation || "보호자" : m.na
 const privateNote = (who, parent) => (parent ? `이 돌아보기 카드는 ${who}에게 보이지 않아요. 연구자만 볼 수 있어요.` : `이 돌아보기 카드는 ${who}한테 안 보여. 연구 선생님만 볼 수 있어.`);
 const sameDay = (t) => new Date(t).toDateString() === new Date().toDateString();
 
-function Home({ role, name, dreams, mates = [], day, reflections = {}, dreamBy = "", saveStatus, onMake, onOpen, onOpenMate }) {
+function Home({ role, name, dreams, mates = [], day, reflections = {}, dreamBy = "", saveStatus, onMake, onOpen, onOpenMate, onIntro }) {
   const p = role === "parent";
   // n일째의 실제 날짜: 시작 날짜(연구자가 대시보드에 넣은 날, 없으면 처음 들어온 날)에서 센다. 오늘이 day일째이므로 오늘에서 거꾸로 센다.
   const dateOf = (n) => { const t = new Date(); t.setDate(t.getDate() + n - day); return `${t.getMonth() + 1}월 ${t.getDate()}일`; };
@@ -693,6 +704,7 @@ function Home({ role, name, dreams, mates = [], day, reflections = {}, dreamBy =
         <div className="home-meta">
           <span className="home-pill">{over ? "7일 완료" : `7일 중 ${today}일째`}</span>
           {saveStatus === "error" && <span className="save-err">저장 안 됨, 인터넷 확인</span>}
+          {onIntro&&<button type="button" className="director-replay" onClick={onIntro}>감독 안내</button>}
         </div>
         <div className="home-headline">
           <h1 className="home-title">{p ? `${name} 님의` : `${name}의`} 꿈</h1>
@@ -857,8 +869,7 @@ function Chat({ role, assistant, day, nth, readPhoto, onCancel, onDone }) {
     const k = base.findIndex((x) => x.key === "photo");
     return [...base.slice(0, k + 1), ask, ...base.slice(k + 1)].filter((x) => !(confirmed && x.key === "interaction"));
   }, [role, check, confirmed, imagined]);
-  const [futureConditions,setFutureConditions]=useState([]);
-  const [customCondition,setCustomCondition]=useState("");
+  const [futureControls,setFutureControls]=useState({});
   const p = role === "parent";
   const tone = voice(assistant?.id, role); // 조수별 인사·맞장구·마무리
   const [i, setI] = useState(0);
@@ -943,8 +954,9 @@ function Chat({ role, assistant, day, nth, readPhoto, onCancel, onDone }) {
   }
 
   function send() {
+    if(sending||!futureControls.timeHorizon||!futureControls.socialScope)return;
     const input = { role };
-    const ingredients = { assumptions: futureConditions, whatIf: customCondition, secret: "", spooky: "mild" };
+    const ingredients = { ...futureControls, assumptions: [], whatIf: "", secret: "", spooky: "mild" };
     for (const [k, v] of Object.entries(answers)) {
       if (k === "ingredient.secret") ingredients.secret = v;
       else if (k === "ingredient.spooky") ingredients.spooky = v === steps.find((x) => x.key === k).chips[1] ? "spooky" : "mild";
@@ -958,7 +970,7 @@ function Chat({ role, assistant, day, nth, readPhoto, onCancel, onDone }) {
   }
 
   const filled = Object.keys(answers).length;
-  const lines = finished ? (p ? ["재료를 모았어요. 가상 조건을 골라 미래 후보를 만들어 보세요."] : ["재료를 모았어! 어떤 일이 계속될지 골라 미래 후보를 만들어 보자."]) : [...(i === 0 ? tone.hello : []), ...step.say];
+  const lines = finished ? (p ? ["재료를 모았어요. 언제의 미래인지, 누가 등장할지 골라 주세요."] : ["재료를 모았어! 언제의 미래인지, 누가 등장할지 골라 보자."]) : [...(i === 0 ? tone.hello : []), ...step.say];
   const noted = steps.filter((x) => x.key in answers);
 
   return (
@@ -1020,9 +1032,9 @@ function Chat({ role, assistant, day, nth, readPhoto, onCancel, onDone }) {
       </div>
 
       {/* 아래 칸은 항상 같은 높이로 자리를 지킨다 (안의 내용이 바뀌어도 대화창과 무대가 위아래로 움직이지 않게) */}
-      <div className="chat-input">
+      <div className={"chat-input"+(finished?" levers-input":"")}>
         {finished ? (
-          !thinking && <div className="future-controls"><p>만약 이렇게 된다면? (선택)</p><div className="wa-chips">{FUTURE_CONDITIONS.map(([id,label])=><button key={id} aria-pressed={futureConditions.includes(id)} onClick={()=>setFutureConditions(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id])}>{label}</button>)}</div><input value={customCondition} onChange={e=>setCustomCondition(e.target.value)} maxLength={200} placeholder="다른 가상 조건 (선택)"/><button className="wa-btn glow full" data-sfx="none" disabled={sending} onClick={send}>미래 후보 만들기</button></div>
+          !thinking && <div className="future-controls"><FutureLevers value={futureControls} onChange={setFutureControls} disabled={sending}/><p className="director-small">실제 미래를 예측하는 게 아니라 상상할 꿈의 범위야.</p><button className="wa-btn glow full" data-sfx="none" disabled={sending||!futureControls.timeHorizon||!futureControls.socialScope} onClick={send}>이 설정으로 이야기 보기</button></div>
         ) : (
           // 글 쓰는 칸은 질문 사이에도 그대로 둔다 (지웠다 다시 만들면 휴대폰 키보드가 매번 내려갔다 올라온다)
           step && (!thinking || !step.choiceOnly) && (
@@ -1398,7 +1410,6 @@ function WhatIf({ role, assistant, owner, initial, onSave }) {
   );
 }
 
-const FUTURE_CONDITIONS=[["repetition","매일 반복된다면"],["diffusion","다른 사람들도 한다면"],["duration","오래 계속된다면"],["reliance","점점 더 AI에게 맡긴다면"]];
 function FutureSelector({entry,role,onBack,onSelect}){
   const candidates=entry.candidates||[];
   const [chosen,setChosen]=useState(null),[reason,setReason]=useState(""),[ingredient,setIngredient]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -1406,7 +1417,8 @@ function FutureSelector({entry,role,onBack,onSelect}){
   return <div className="wa-screen future-selector">
     {onBack&&<BackButton onClick={onBack}/>}<h2 className="wa-h">{role==="parent"?"어떤 미래를 상상해 볼까요?":"어떤 미래가 궁금해?"}</h2>
     <p className="wa-sub">{role==="parent"?"아래는 가상의 미래이며 실제로 반드시 일어나는 일은 아닙니다.":"아래 이야기는 일어날 수도 있는 가상의 미래야. 꼭 일어나는 일은 아니야."}</p>
-    <div className="future-dial" aria-hidden="true"><svg viewBox="0 0 300 150"><path d="M45 110 Q150 -20 255 110" fill="none" stroke="currentColor" strokeWidth="6" opacity=".4"/>{candidates.map((c,i)=>{const x=candidates.length===1?150:45+i*210/(candidates.length-1),y=candidates.length===3&&i===1?45:110;return <circle key={c.id} cx={x} cy={y} r="14" fill={chosen===c.id?"#eacb85":"#8075a7"}/>;})}<line x1="150" y1="135" x2={chosen===null?150:candidates.length===1?150:45+candidates.findIndex(c=>c.id===chosen)*210/(candidates.length-1)} y2={chosen===null?100:candidates.length===3&&candidates[1]?.id===chosen?45:110} stroke="#d9c6ed" strokeWidth="8" strokeLinecap="round"/><circle cx="150" cy="135" r="12" fill="#8075a7"/></svg></div>
+    {entry.ingredients?.timeHorizon&&<p className="future-setting">내가 고른 설정: {describeFutureControls(entry.ingredients)}</p>}
+    {entry.demo&&<p className="director-small">데모 예시로, 선택한 설정에 맞춰 생성한 이야기는 아니야.</p>}
     {candidates.map(c=><button type="button" className="future-card" key={c.id} aria-pressed={chosen===c.id} disabled={busy} onClick={()=>setChosen(c.id)}><b>{c.title}</b><span>{c.preview}</span></button>)}
     {chosen&&<div className="future-controls"><label>왜 이 미래를 골랐어? (선택)<textarea value={reason} maxLength={1000} onChange={e=>setReason(e.target.value)}/></label><label>꿈에 넣을 비밀 재료 (선택)<input value={ingredient} maxLength={200} onChange={e=>setIngredient(e.target.value)} placeholder="예: 말하는 거울"/></label></div>}
     {error&&<p role="alert">{error}</p>}
