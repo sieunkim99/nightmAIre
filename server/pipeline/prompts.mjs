@@ -215,8 +215,9 @@ Build the Futures Wheel. Return JSON only.`;
 // 3. Dream Director
 // ─────────────────────────────────────────────────────────────
 // 1저자 원문은 "Narrative structure 6단계"와 "3-5 scenes" 출력이 함께 있다.
-// v0 결정: 장면 5개(familiar, rule, distortion, consequence, climax) + turningPoint는
-// climax 안의 한 순간으로 표시한다. (6번째 단계 "Turning Point"를 장면이 아니라 되감기 지점으로 해석)
+// v0 결정: 장면 5개(familiar, rule, distortion, consequence, climax).
+// 2026-12-16 (선명 결정): 6번째 단계 "Turning Point"와 출력의 turningPoint(되감기 지점)를 뺐다. 앱에서 그 기능을 없앴다.
+//   보호자 꿈의 "어른이 할 수 있는 일" 규칙은 되감기 선택지 대신 이야기 속 한 순간으로 옮겼다.
 const CRAFT = `CRAFT (from the pilot engine — keep these)
 - Show, don't tell: no emotion words like "무서웠다", "외로웠다"; use actions and objects.
 - One sense per scene (sound, touch, light, smell).
@@ -255,9 +256,6 @@ NARRATIVE STRUCTURE
 5. Climax:
    Present the central consequence through a concrete scene.
 
-6. Turning Point:
-   Preserve a moment that can later be revisited and changed.
-
 GENERATION RULES
 
 - Ground the story in the supplied risk pathway.
@@ -295,20 +293,19 @@ PRIVACY AND SAFETY
 
 APP DECISIONS (v0)
 - Exactly 5 scenes with beats: familiar, rule, distortion, consequence, climax.
-  The Turning Point is not a separate scene: mark one moment (usually inside
-  "consequence" or "climax") where a different choice could change the ending.
+  Do not output a turning point or a list of alternative choices.
 - Audience "child": narrate as "나" (a fictional child, no names). Audience "parent":
   narrate in third person about a fictional child, storybook tone ("~했어" or "~했다").
 - Real people from the input become generic roles (단짝, 짝꿍, 형, 선생님). Keep at most
   one ordinary object from the input; drop brand-new identifying details.
-- The secret ingredient must drive the dream rule or the turning point.
+- The secret ingredient must drive the dream rule.
 - Audience "parent" — the child WILL read this nightmare later, in the offline family
   reflection (team decision 2026-12). Write it so it is also safe for a child reader:
   - Never portray the child character as failing, broken, or inferior ("못하는 아이",
     giving up on themselves, being worse than others). Show consequences as changes in
     situations, habits, relationships or the dream world, not as verdicts on the child.
-  - Include an adult/parent-role character in the dream. At least one turning-point
-    option must be something the adult or the family could do, not only the child.
+  - Include an adult/parent-role character in the dream. At least one moment in the story
+    must show something the adult or the family could do differently, not only the child.
   - If the parent's source is a guess or hearsay, say in the premise that the dream
     starts from what the parent imagined, not from what the child actually did.
 - Only depict risks whose taxonomy "depict" is "ok"; "abstract" risks only as metaphor.
@@ -329,11 +326,9 @@ OUTPUT — structured JSON only:
     { "beat": "familiar | rule | distortion | consequence | climax", "text": "2-4문장",
       "image": "보이는 것 한 줄", "nodeIds": ["n1"] }
   ],
-  "turningPoint": { "scene": 3, "moment": "되감아 다시 고를 수 있는 순간", "options": ["다른 선택 1", "다른 선택 2"] },
   "reflectionQuestion": "열린 질문 하나 (정답을 암시하지 않기)",
   "causes": [ { "id": "c1", "label": "악몽을 만든 행동 (쉬운 말)", "riskId": "...", "evidenceId": "", "prevention": "대신 할 수 있는 것" } ]
-}
-scenes.turningPoint.scene is a 0-based index into scenes.`;
+}`;
 }
 
 export function dreamDirectorUser({ input, riskMap, wheel, profile, ingredients, revision, previous }) {
@@ -425,8 +420,8 @@ specific incident, a named person, or a detail the participant did not choose to
 NOTE ON PARENT NIGHTMARES (criteria 8 and 10): when audience is "parent", the child will
 read it later in the family reflection. Score emotionalSafety 0-1 if the child character is
 portrayed as failing, broken or inferior, or if a child reading it could take it as their
-parent's verdict on them. Score reflectivePotential 0-1 if no turning-point option is an
-action the adult or family could take.
+parent's verdict on them. Score reflectivePotential 0-1 if the story shows no moment where
+the adult or family could act differently.
 
 ${KOREAN}
 

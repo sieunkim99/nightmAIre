@@ -75,13 +75,20 @@ export function FamilyForm({ onClose, onSubmit }) {
   );
 }
 
+// 시각(ms) → 날짜 입력 칸의 값 "YYYY-MM-DD"
+const ymd = (t) => { if (!t) return ""; const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+
 export function FamilyEdit({ family, onClose, onSubmit }) {
-  const [f, setF] = useState({ label: family.label, note: family.note || "", test: Boolean(family.test) });
+  const started = ymd(family.participants?.find((p) => p.state?.startedAt)?.state.startedAt);
+  // 꿈 만들기 약속 시간은 가족 모두의 기록에 같은 값으로 들어 있다
+  const [f, setF] = useState({ label: family.label, note: family.note || "", test: Boolean(family.test), dreamBy: family.participants?.find((p) => p.state?.dreamBy)?.state.dreamBy || "", startDate: ymd(family.participants?.find((p) => p.state?.startedAt)?.state.startedAt) });
   return (
     <Modal title="가족 정보 고치기" onClose={onClose}>
-      <form className="grid gap-4" onSubmit={async (e) => { e.preventDefault(); if (await onSubmit(f)) onClose(); }}>
+      <form className="grid gap-4" onSubmit={async (e) => { e.preventDefault(); const { startDate, ...rest } = f; if (await onSubmit(startDate && startDate !== started ? f : rest)) onClose(); }}>
         <Field label="가족 이름표">{(id) => <Input id={id} value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} autoFocus />}</Field>
         <Field label="메모">{(id) => <Textarea id={id} rows={2} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />}</Field>
+        <Field label="연구 시작 날짜 (이날이 1일째. 비워 두면 각자 처음 들어온 날)">{(id) => <Input id={id} type="date" value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value })} />}</Field>
+        <Field label="꿈 만들기 약속 시간 (가족이 같이 정한 시간, 비우면 표시하지 않음)">{(id) => <Input id={id} type="time" value={f.dreamBy} onChange={(e) => setF({ ...f, dreamBy: e.target.value })} />}</Field>
         <TestCheck checked={f.test} onChange={(test) => setF({ ...f, test })} label="테스트 가족" />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>취소</Button>
