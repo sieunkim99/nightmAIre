@@ -7,6 +7,8 @@ export const ROLE = { child: "아이", parent: "보호자" };
 
 export const STATUS = {
   brewing: ["만드는 중", "outline"],
+  choosing: ["미래 선택 대기", "outline"],
+  skipped: ["참여자 건너뜀", "secondary"],
   arrived: ["도착 (안 읽음)", "outline"],
   shelved: ["읽고 답함", "secondary"],
   failed: ["실패", "destructive"],
@@ -17,7 +19,7 @@ export const STATUS = {
 // 파이프라인 결과 (server/pipeline/index.mjs의 status)
 export const RESULT = {
   pass: ["검증 통과", "secondary"],
-  needs_review: ["검증 미통과 (배달됨)", "warning"],
+  needs_review: ["검증 미통과 (배달 보류)", "warning"],
   blocked: ["검증기 BLOCK", "destructive"],
   safeguard: ["안전 검토 대상", "destructive"],
   no_match: ["관련 위험 없음", "warning"],

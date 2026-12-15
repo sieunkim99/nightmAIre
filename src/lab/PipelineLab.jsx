@@ -6,12 +6,13 @@ import { accessCode } from "../lib/api.js";
 import "./lab.css";
 
 const STAGE = {
-  risk_mapper: { no: "①", name: "위험 매핑", en: "Risk Mapper", reads: "입력 + YAIR 위험 91개 + 근거 카드 13장" },
+  risk_mapper: { no: "①", name: "위험 매핑", en: "Risk Mapper", reads: "입력 + 공식 YAIR 위험 유형" },
   future_architect: { no: "②", name: "미래 설계", en: "Future Architect", reads: "입력 + 위험 매핑 + 연령 프로필 + 고른 가정" },
   dream_director: { no: "③", name: "꿈 연출", en: "Dream Director", reads: "추천 경로 + 퓨처 휠 + 연령 프로필 + 고른 재료" },
   validator: { no: "④", name: "검증", en: "Validator", reads: "입력 + 위험 매핑 + 퓨처 휠 + 완성된 악몽 · 10개 기준 0~2점" },
 };
-const ORDER = ["risk_mapper", "future_architect", "dream_director", "validator"];
+Object.assign(STAGE,Object.fromEntries(["wheel_round_1","wheel_round_2","wheel_round_3","consequence_classification","risk_deduplication","candidate_screening"].map((name,i)=>[name,{no:"②",name:["1차 파급효과","2차 파급효과","3차 파급효과","위험 분류","중복 통합","후보 선별"][i],en:name,reads:"이전 단계 결과 + 참여자 우려"}])));
+const ORDER = ["risk_mapper","wheel_round_1","wheel_round_2","wheel_round_3","consequence_classification","risk_deduplication","candidate_screening","dream_director","validator"];
 // 파이프라인 안에서는 repetition·diffusion·duration·reliance(1저자 Future Architect의 가정 유형)로 넘기고,
 // 화면에는 개념어 대신 "이 일이 이렇게 된다면?"이라는 질문으로만 보여준다.
 const ASSUMPTIONS = [
@@ -119,7 +120,7 @@ export default function PipelineLab() {
   async function generate() {
     if (!meta.live) return alert("서버가 라이브 모드가 아니에요 (API 키 없음 또는 DEMO_MODE).");
     if (!filled) return alert("질문에 하나 이상 답해 주세요.");
-    const ok = confirm(`실제로 생성할까요?\n\n모델 호출 4~7번 · 약 $1 · 4~5분이 걸려요.\n(${meta.model})`);
+    const ok = confirm(`실제로 생성할까요?\n\n연구자 테스트에서는 첫 적격 후보를 자동 선택합니다. 실제 참여자는 직접 선택합니다. 모델 호출 최대 9회 이상(수정 포함).\n(${meta.model})`);
     if (!ok) return;
     stop();
     const ctrl = new AbortController();
@@ -328,6 +329,7 @@ function StageCard({ stage, round, ctx }) {
       {stage.name === "future_architect" && <WheelView o={o} />}
       {stage.name === "dream_director" && <DreamView o={o} />}
       {stage.name === "validator" && <ValidatorView o={o} ctx={ctx} />}
+      {!["risk_mapper","future_architect","dream_director","validator"].includes(stage.name)&&<pre className="body" style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify(o,null,2)}</pre>}
     </div>
   );
 }
@@ -346,7 +348,7 @@ function RiskView({ o, ctx }) {
             <div><code>{m.riskId}</code> {r?.name || "(분류표에 없는 id)"} <span className={`chip ${m.identifiedBy === "participant" ? "mine" : ""}`}>{m.identifiedBy === "participant" ? "참여자가 말한 걱정" : "시스템이 찾음"}</span>{m.safeguardFlag && <span className="chip sg">보호 절차</span>}</div>
             <div className="small">입력: "{m.inputSpan}"</div>
             <div className="small"><b>기제</b> {m.mechanism}</div>
-            <div className="small muted"><b>근거</b> {(m.evidenceIds || []).join(", ") || "없음"} · {m.evidenceLimits}</div>
+            <div className="small muted"><b>매핑 근거</b> {m.mappingRationale || m.evidenceLimits} · {m.concernConnection}</div>
           </div>
         );
       })}

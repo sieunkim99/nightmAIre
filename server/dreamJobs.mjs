@@ -11,14 +11,15 @@
 //
 // 고쳐 쓰기는 하지 않는다(MAX_REVISIONS=0). 검증기가 REVISE를 내면 결과는 needs_review가 되고,
 // DELIVER_REVIEW가 켜져 있으면 그대로 배달하되 대시보드에 표시한다.
-import { runPipeline } from "./pipeline/index.mjs";
+import { exploreFutures, completeFutures } from "./pipeline/index.mjs";
+import { randomInt } from "node:crypto";
 import { drawScenes, imagesEnabled, IMAGE_MODEL } from "./images.mjs";
 import { imageUrls, logEvent } from "./storage.mjs";
 import { patchDream, findById } from "./study.mjs";
 import demoDreams from "../src/webapp/demoDreams.json" with { type: "json" };
 
 const MAX_REVISIONS = Number(process.env.NIGHTMAIRE_MAX_REVISIONS ?? 0);
-const DELIVER_REVIEW = process.env.NIGHTMAIRE_DELIVER_REVIEW !== "0";
+// Validation failures are never automatically delivered.
 const DAILY_LIMIT = Number(process.env.NIGHTMAIRE_DAILY_LIMIT ?? 5); // 한 사람이 하루에 실제로 생성할 수 있는 꿈 수 (링크가 새도 비용이 커지지 않게)
 const MAX_ATTEMPTS = 2;
 const DEMO_MS = 8000;
@@ -61,13 +62,13 @@ export function startDream(p, dreamId) {
 
 async function make(p, dreamId) {
   const live = isLive();
-  if (live && overLimit(p, dreamId)) {
+  if (live && !p.state?.dreams?.find(d=>d.id===dreamId)?.gen?.exploration && overLimit(p, dreamId)) {
     await patchDream(p.id, dreamId, (d) => ({ status: "failed", gen: { ...d.gen, state: "failed", why: "limit", error: "daily limit", finishedAt: Date.now() } }));
     return;
   }
   const dream = await patchDream(p.id, dreamId, (d) => ({
     status: "brewing",
-    gen: { state: "running", live, day: today(), attempts: (d.gen?.attempts || 0) + 1, retried: d.gen?.retried, startedAt: Date.now() },
+    gen: { ...d.gen, state: "running", live, day: today(), attempts: (d.gen?.attempts || 0) + 1, retried: d.gen?.retried, startedAt: Date.now() },
   }));
   if (!dream) return;
   const base = dream.gen;
@@ -80,7 +81,16 @@ async function make(p, dreamId) {
     const profile = BAND[p.band] || (p.role === "parent" ? "parent" : "elem");
     // 이름은 넘기지 않는다: 재료 답과 역할·나이대만
     const input = { ...dream.input, role: p.role, band: profile };
-    const result = await runPipeline({ input, ingredients: dream.ingredients || {}, call, maxRevisions: MAX_REVISIONS });
+    const exploration = dream.gen?.exploration || await exploreFutures({ input, ingredients: dream.ingredients || {}, call });
+    if (!dream.selection && exploration.status === "awaiting_selection") {
+      const presented = exploration.candidates.map(c => ({id:c.id,title:c.title,preview:c.preview}));
+      for(let i=presented.length-1;i>0;i--){const j=randomInt(i+1);[presented[i],presented[j]]=[presented[j],presented[i]];}
+      logEvent({type:"study_futures",sessionId:p.id,dreamId,exploration,presented});
+      return await finish("choosing",{result:"awaiting_selection",exploration,presented});
+    }
+    const result = dream.selection && exploration.status === "awaiting_selection"
+      ? await completeFutures({input,ingredients:{...dream.ingredients,secret:dream.selection.creativeIngredient||""},exploration,selection:dream.selection,call,maxRevisions:MAX_REVISIONS})
+      : exploration;
     const { stages, ...summary } = result;
     logEvent({ type: "study_dream", sessionId: p.id, dreamId, status: result.status, stages, usage: result.usage, ms: result.ms });
     const gen = {
@@ -92,7 +102,11 @@ async function make(p, dreamId) {
       risks: (summary.riskMap?.matches || []).map((m) => ({ id: m.riskId, safeguard: Boolean(m.safeguardFlag) })),
     };
 
-    const deliver = result.status === "pass" || (result.status === "needs_review" && DELIVER_REVIEW);
+    if(result.status==="reselect"){
+      const presented=(base.presented||[]).filter(c=>c.id!==dream.selection?.candidateId);
+      if(presented.length)return await finish("choosing",{...gen,exploration,presented},{selection:null});
+    }
+    const deliver = result.status === "pass";
     if (!deliver) {
       const status = result.status === "no_match" || result.status === "insufficient" ? "thin" : "held";
       return await finish(status, { ...gen, why: status });
@@ -105,7 +119,8 @@ async function make(p, dreamId) {
       turningPoint: n.turningPoint, reflectionQuestion: n.reflectionQuestion,
     };
     // 그림이 다 나온 뒤에 배달한다. 실패한 장면은 그림 없이 간다.
-    if (imagesEnabled()) {
+    // Live illustrations require a separate image-content safety review before participant delivery.
+    if (imagesEnabled() && process.env.NIGHTMAIRE_UNREVIEWED_IMAGES === "1" && p.family?.test === true) {
       const t0 = Date.now();
       try {
         const story = { title: n.title, scenes: (n.scenes || []).map((s) => ({ beat: s.beat, text: s.text, image: s.image, place: s.place })) };

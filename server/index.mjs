@@ -15,7 +15,7 @@ import { runPipeline, INPUT_FIELDS, PROFILES } from "./pipeline/index.mjs";
 import { VALIDATOR_CRITERIA } from "./pipeline/prompts.mjs";
 import { RISKS } from "./pipeline/policy.mjs";
 import pipelineExamples from "./pipeline/data/examples.json" with { type: "json" };
-import { findByCode, findById, saveState, publicView, familyMates, studyStorage, createFamily, listFamilies, updateFamily, deleteFamily, updateParticipant } from "./study.mjs";
+import { findByCode, findById, saveState, selectFuture, publicView, familyMates, studyStorage, createFamily, listFamilies, updateFamily, deleteFamily, updateParticipant } from "./study.mjs";
 import { initDreamJobs, startDream, reviveStale, retryDream, attachImages } from "./dreamJobs.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -215,6 +215,7 @@ app.post("/api/pipeline/run", requireCode, async (req, res) => {
     const result = await runPipeline({
       input,
       ingredients,
+      autoSelect: true, // research lab only; participant flow requires a choice
       call: (system, user) => {
         if (closed) throw new Error("client disconnected");
         return callForPipeline(system, user);
@@ -266,6 +267,17 @@ app.put("/api/study/me/state", async (req, res) => {
   }
 });
 
+app.post("/api/study/me/dreams/:id/select", async (req,res)=>{
+  try {
+    const p=await findByCode(req.get("x-participant"));
+    if(!p)return res.status(404).json({error:"unknown link"});
+    const r=await selectFuture(p,req.params.id,req.body);
+    if(!r)return res.status(409).json({error:"invalid or stale choice"});
+    logEvent({type:"study_future_selection",sessionId:p.id,dreamId:r.dream.id,selection:r.dream.selection});
+    if(r.dream.status==="brewing")startDream(r.participant,r.dream.id);
+    res.json(await meView(r.participant));
+  }catch(err){fail(res,"study selection")(err);}
+});
 app.post("/api/study/me/dreams/:id/retry", async (req, res) => {
   try {
     const p = await findByCode(req.get("x-participant"));
