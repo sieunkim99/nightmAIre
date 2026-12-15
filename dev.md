@@ -14,6 +14,9 @@ README는 "지금 무엇이 있고 어떻게 돌리는지"를, 이 파일은 "�
 
 ## 결정 기록
 
+### 2026-12-15 — 파이프라인 이론적 근거 문서화
+- [Theoretical Foundations & Design Rationale](docs/pipeline/theoretical-foundations.md) 추가. main의 v1 구현 기준으로 YAIR(84개 원 논문 / 91개 YouthSafe 정제 버전), Futures Wheel 및 CHI 2026 방법, 우려 중심 설계, 아동 참여·발달 적합성, 디자인 픽션·성찰, 안전·평가를 정리했다. 직접 차용한 방법, 보조 이론, 연구팀 설계 가설을 구분하고 미구현·미검증 사항을 표시했다. README에 연결했다. 생성 코드 변경이나 신규 라이브 테스트는 하지 않았다.
+
 ### 2026-12-15 — 시은: concern-driven pipeline v1 (sieun-risk-mapper)
 - 공식 YAIR 공개 시트의 버전 고정 JSON을 분류 지식으로 사용. Evidence Card 참조 제거. Risk Mapper가 현재 참여자(아이 또는 부모)의 우려 원문·맥락·매핑 근거를 보존한다.
 - Future Architect를 1/2/3차 별도 호출, 분류(risk/benefit/unclear), 중복 통합, 후보 선별로 나눔. 최대 3→6→12 노드, 짧은 경로도 허용. 인과 연결은 가상 조건부이며 실증 결과가 아님. 참고: Agent-Supported Foresight for AI Systemic Risks (arXiv:2602.08565v1).

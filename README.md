@@ -9,6 +9,8 @@
 
 개발 중인 결정·할 일·열린 질문은 [dev.md](dev.md)에 적는다.
 
+현재 v1 파이프라인의 이론적·방법론적 근거와 연구 평가 계획은 [Theoretical Foundations & Design Rationale](docs/pipeline/theoretical-foundations.md)에 정리했다. 아래 파일럿 Method와 구분한다.
+
 **체험 데모 (파일럿)**: https://claude.ai/artifact/EkmCJYVrTc78wzNv8po1dD (설치 없이 브라우저에서 내장 데모 엔진으로 동작)
 
 ## 실행
