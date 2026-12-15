@@ -501,3 +501,88 @@
 @font-face { font-family: "NanumSquareRound"; font-weight: 700; font-style: normal; font-display: swap; src: local("NanumSquareRoundB"), url("https://cdn.jsdelivr.net/gh/innks/NanumSquareRound@1c6bf0ee5e0e17e2552311aac31ba157dcb805e8/NanumSquareRoundB.woff2") format("woff2"); }
 .wa { font-family: "NanumSquareRound", "IBM Plex Sans KR", system-ui, sans-serif; }
 .wa b, .wa strong { font-weight: 700; }
+
+/* ── 책장 (홈): 밤의 방. 창밖 하늘(위) · 벽과 선반(가운데) · 마루(아래). 꿈은 선반 위에 세워 둔 책. ── */
+.wa-home { background:
+    radial-gradient(90% 46% at 88% 22%, rgba(243,219,166,.20), transparent 70%),            /* 스탠드 불빛 */
+    radial-gradient(2px 2px at 12px 14px, rgba(255,255,255,.09), transparent 60%) 0 0 / 44px 52px,   /* 벽지 무늬 */
+    radial-gradient(1.5px 1.5px at 34px 40px, rgba(243,219,166,.10), transparent 60%) 0 0 / 44px 52px,
+    linear-gradient(#5b5083, #6a5c8a 70%, #72628c); }
+/* 창: 아래 가장자리를 창턱으로 */
+.home-top { border-radius: 0; padding-bottom: 22px; border-bottom: 1.5px solid rgba(30,24,48,.75); box-shadow: 0 9px 0 #a37a58, 0 10.5px 0 rgba(30,24,48,.75), 0 18px 14px rgba(20,16,36,.25); z-index: 1; }
+.home-list { padding: 34px 18px 8px; }
+.shelf { margin-bottom: 6px; }
+.shelf-books { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 0 8px; align-items: end; }
+.shelf-plank { height: 13px; margin: 0 -6px; background: #a37a58 var(--hatch); border: 1.5px solid rgba(30,24,48,.75); border-radius: 3px 5px 4px 6px / 4px 3px 6px 4px; box-shadow: 0 7px 0 rgba(20,16,36,.22); }
+.shelf-label { margin: 12px 4px 22px; font-size: 12px; font-weight: 400; color: #d9d0ee; }
+/* 책 */
+.bk { position: relative; aspect-ratio: 3 / 4; min-width: 0; display: flex; flex-direction: column; text-align: left; padding: 10px 7px 7px 17px; color: #fff8ea;
+  background: var(--spine) var(--hatch); border: 1.5px solid rgba(30,24,48,.75); border-radius: 4px 9px 8px 4px / 5px 8px 9px 4px;
+  box-shadow: inset 9px 0 0 rgba(0,0,0,.16), inset 10.5px 0 0 rgba(255,255,255,.14), 3px 0 0 rgba(20,16,36,.3); transform-origin: 50% 100%; transition: transform .2s cubic-bezier(.3,1.4,.5,1); }
+button.bk:active { transform: translateY(-6px) rotate(-2deg); }
+.bk-title { font-family: "Gowun Dodum", sans-serif; font-size: 13.5px; line-height: 1.32; word-break: keep-all; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.bk-foot { margin-top: auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 4px; }
+.bk-st { font-style: normal; font-size: 10.5px; line-height: 1.25; opacity: .92; word-break: keep-all; }
+.bk-buddy { flex: none; width: 30px; height: 30px; border-radius: 50%; background: #fbf4e4; border: 1.5px solid rgba(30,24,48,.65); display: grid; place-items: center; }
+.bk-new { position: absolute; top: -10px; right: -7px; z-index: 1; padding: 1px 8px; font-size: 11px; color: var(--ink); background: var(--glow); border: 1.5px solid rgba(30,24,48,.7); border-radius: var(--wob); transform: rotate(7deg); }
+/* 새 꿈: 뿌옇게 빛나며 살짝 들썩인다 */
+.bk.arrived { box-shadow: inset 9px 0 0 rgba(0,0,0,.16), inset 10.5px 0 0 rgba(255,255,255,.14), 0 0 0 4px rgba(243,219,166,.30), 0 0 30px rgba(243,219,166,.85); animation: bk-bob 2.6s ease-in-out infinite; }
+@keyframes bk-bob { 50% { transform: translateY(-4px) rotate(-1.2deg); } }
+/* 만드는 중: 포장지에 싸여 잠든 책 */
+.bk.brewing { background: repeating-linear-gradient(45deg, #6a5c98, #6a5c98 6px, #776aa6 6px, #776aa6 12px); color: #e6defa; }
+.bk .zz { display: inline-block; margin-right: 4px; font-size: 13px; animation: wa-float 2.4s ease-in-out infinite; }
+/* 못 만든 꿈: 색이 빠진 책 */
+.bk.failed, .bk.held, .bk.thin { background: #8f899c; border-style: dashed; color: #f1ecf8; }
+.wa-home .empty { color: #f3eefc; } .wa-home .wa-muted { color: #d9d0ee; }
+/* 마루 */
+.home-bottom { background: #8d6a52 var(--hatch); border-top: 1.5px solid rgba(30,24,48,.75); box-shadow: inset 0 5px 0 rgba(255,255,255,.08), 0 -14px 18px rgba(20,16,36,.22); padding-top: 12px; }
+.home-hint { color: #f6ecdc; }
+@media (max-width: 359px) { .shelf-books { gap: 8px; padding: 0 2px; } .bk { padding: 8px 5px 6px 14px; } .bk-title { font-size: 12.5px; } .bk-buddy { width: 26px; height: 26px; } }
+@media (prefers-reduced-motion: reduce) { .bk.arrived { animation: none; } }
+.shelf-row + .shelf-row { margin-top: 26px; }
+/* 책장 배경: 그림 모델(H2 화풍)로 그린 밤의 방 한 장. 화면 아래에 맞춰 깔고, 위쪽은 벽 색으로 이어 붙인다. */
+.wa-home { background: var(--wall, #5e508b); }
+.wa-home::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; aspect-ratio: 2 / 3; pointer-events: none;
+  background: url("./assets/shelf-bg.jpg") center bottom / 100% auto no-repeat;
+  -webkit-mask-image: linear-gradient(transparent, #000 16%); mask-image: linear-gradient(transparent, #000 16%); }
+.wa-home > * { position: relative; }
+.home-bottom { background: none; border-top: none; box-shadow: none; }
+.home-hint { color: #fff6e6; text-shadow: 0 1px 6px rgba(40,24,20,.55); }
+/* 그림을 단추 높이만큼 올려 화분과 스탠드가 가려지지 않게 하고, 그 아래는 마루 색으로 잇는다 */
+.wa-home { --wall: #614e74; background: linear-gradient(to right, #975b4c, #a9644a 50%, #b56a47) bottom / 100% 70px no-repeat, var(--wall); }
+.wa-home::before { bottom: 62px; }
+
+/* 선반: 책을 옆으로 밀어서 본다. 세 권이 놓여도 빈자리가 남고, 넷째 권부터는 오른쪽에 걸쳐 보인다. */
+.shelf-books { display: flex; gap: 10px; align-items: flex-end; padding: 14px 10px 0; margin: -14px -18px 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 0 18px; padding-left: 24px; padding-right: 24px; }
+.shelf-books::-webkit-scrollbar { display: none; }
+.shelf-books .bk { flex: none; width: 27%; scroll-snap-align: start; }
+.shelf-books.has-more { -webkit-mask-image: linear-gradient(to right, #000 82%, transparent); mask-image: linear-gradient(to right, #000 82%, transparent); }
+.shelf-row + .shelf-row { margin-top: 0; }
+.bk { padding: 8px 6px 6px 15px; }
+.bk-title { font-size: 12.5px; }
+.bk-st { font-size: 10px; }
+.bk-buddy { width: 26px; height: 26px; }
+.shelf-label { margin: 10px 4px 16px; }
+/* 세로: 아래에 선반이 더 있으면 아래 가장자리를 흐리게 하고 안내 단추를 띄운다 */
+.edge-wrap { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+.home-list.has-more { -webkit-mask-image: linear-gradient(#000 calc(100% - 64px), transparent); mask-image: linear-gradient(#000 calc(100% - 64px), transparent); }
+.edge-more { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 5px 10px 5px 14px; font-size: 12px; color: #fff6e6; background: rgba(40,30,60,.72); border: 1.5px solid rgba(255,255,255,.35); border-radius: var(--wob); white-space: nowrap; animation: edge-nudge 1.8s ease-in-out infinite; }
+@keyframes edge-nudge { 50% { transform: translate(-50%, 4px); } }
+@media (prefers-reduced-motion: reduce) { .edge-more { animation: none; } }
+
+/* 선반 일곱 칸: 빈 칸도 미리 놓아 둔다. 오늘 칸은 밝게, 아직 오지 않은 날은 흐리게. */
+.shelf-empty { height: 74px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 12px; font-size: 12px; color: rgba(243,238,252,.6); }
+.shelf.today .shelf-empty { height: 110px; margin: 0 14px 8px; padding: 0 0 0; align-items: center; color: #fff1cf; border: 1.5px dashed rgba(243,219,166,.6); border-radius: var(--wob); background: rgba(243,219,166,.08); }
+.shelf.later { opacity: .5; }
+.shelf.later .shelf-empty { height: 46px; }
+.shelf.today .shelf-label { color: var(--glow); }
+.shelf.today .shelf-plank { box-shadow: 0 7px 0 rgba(20,16,36,.22), 0 0 22px rgba(243,219,166,.35); }
+/* 칸 이름은 선반 위에(그 칸의 책 위) 둔다 */
+.home-list { padding-top: 18px; }
+.shelf { margin-bottom: 22px; }
+.shelf-label { margin: 0 4px 8px; }
+.shelf-books { margin-top: 0; }
+/* 새 꿈의 빛이 선반 칸 위아래에서 잘리지 않게: 스크롤 칸에 빛이 번질 여백을 주고 그만큼 당겨 놓는다 */
+.shelf-books { padding-top: 44px; margin-top: -36px; padding-bottom: 16px; margin-bottom: -16px; }
+.shelf-label { position: relative; z-index: 1; pointer-events: none; }
+.shelf-plank { position: relative; }

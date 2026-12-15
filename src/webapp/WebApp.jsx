@@ -3,7 +3,7 @@
 // 대화는 정해진 대본. 재료를 보내면 서버가 뒤에서 악몽을 만들고(server/dreamJobs.mjs), 앱은 기록을 주기적으로 다시 읽어 도착을 알아챈다.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ASSISTANTS, SCRIPT, voice } from "./script.js";
-import { studyDay, DAYS, SPINES, mergeDreams, isDream } from "./store.js";
+import { studyDay, DAYS, spineOf, mergeDreams, isDream } from "./store.js";
 import { takeCode, forgetCode, fetchMe, saveSoon, retryDream } from "./studyApi.js";
 import { sfx, ambient, unlock, isMuted, setMuted, onMuted } from "./sound.js";
 import QuestionArt from "./QuestionArt.jsx";
@@ -365,7 +365,7 @@ function Studio({ profile, initial, mates: mates0, sync, retry, persist }) {
         role={role}
         assistant={buddyOf(dreams[k].assistant) || buddyOf(st?.assistant) || ASSISTANTS[0]}
         entry={dreams[k]}
-        spine={SPINES[k % SPINES.length]}
+        spine={spineOf(dreams, k)}
         onClose={() => setScreen("home")}
         onWhatIf={(whatIf) => setDream(openId, { whatIf, status: "shelved" })}
       />
@@ -536,13 +536,66 @@ function WeekSky({ dreams, today, over }) {
   );
 }
 
+// 밀어서 볼 수 있는 칸. 더 볼 것이 남은 쪽 가장자리를 흐리게 하고(세로는 안내 단추도) 끝에 닿으면 지운다.
+function Edge({ axis, className, more, children }) {
+  const ref = useRef(null);
+  const [rest, setRest] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    const check = () => setRest(axis === "x" ? el.scrollLeft + el.clientWidth < el.scrollWidth - 6 : el.scrollTop + el.clientHeight < el.scrollHeight - 6);
+    check();
+    el.addEventListener("scroll", check, { passive: true });
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    [...el.children].forEach((c) => ro.observe(c));
+    return () => { el.removeEventListener("scroll", check); ro.disconnect(); };
+  });
+  const scroller = <div ref={ref} className={`${className} ${rest ? "has-more" : ""}`}>{children}</div>;
+  if (axis === "x" || !more) return scroller;
+  return (
+    <div className="edge-wrap">
+      {scroller}
+      {rest && (
+        <button className="edge-more" onClick={() => ref.current.scrollBy({ top: ref.current.clientHeight * 0.7, behavior: "smooth" })}>
+          {more}
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+        </button>
+      )}
+    </div>
+  );
+}
+
 function Home({ role, name, dreams, mates = [], day, saveStatus, onMake, onOpen }) {
   const p = role === "parent";
   const over = day > DAYS;
   const today = Math.min(day, DAYS);
   const made = dreams.filter(isDream); // 못 만든 꿈은 개수에 세지 않는다
   const todayCount = made.filter((d) => d.day === today).length;
-  const days = [...new Set(dreams.map((d) => d.day))].sort((a, b) => b - a);
+  // 선반은 일곱 칸을 미리 놓아 둔다(1일째가 맨 위). 7일을 넘겨 만든 꿈이 있으면 그 칸만 더 붙인다.
+  const days = [...new Set([...Array.from({ length: DAYS }, (_, k) => k + 1), ...dreams.map((d) => d.day)])].sort((a, b) => a - b);
+  // 들어오면 오늘 칸이 보이게 내려 둔다
+  const todayRef = useRef(null);
+  useEffect(() => {
+    const el = todayRef.current;
+    const list = el?.closest(".home-list");
+    if (list) list.scrollTop = Math.max(0, el.offsetTop - 16);
+    // 방금 보낸 꿈이 있으면(재료를 다 넣고 돌아온 직후) 그 책이 보이게 맞춘다
+    const just = dreams.filter((d) => Date.now() - (d.sentAt || 0) < 20000).pop();
+    if (just) list?.querySelector(`[data-dream="${just.id}"]`)?.scrollIntoView({ block: "center", inline: "center" });
+  }, [today]);
+  // 새 꿈을 만들었거나(책이 새로 놓임) 꿈이 도착하면(책이 빛남) 그 책이 보이게 선반을 위아래·옆으로 옮긴다.
+  // 화면에 들어올 때 이미 있던 책에는 움직이지 않는다(그때는 위에서 오늘 칸으로 맞춘다).
+  const seen = useRef(null);
+  useEffect(() => {
+    const now = new Map(dreams.map((d) => [d.id, d.status]));
+    const before = seen.current;
+    seen.current = now;
+    if (!before) return;
+    const fresh = dreams.filter((d) => !before.has(d.id) || (d.status === "arrived" && before.get(d.id) !== "arrived")).pop();
+    if (!fresh) return;
+    const el = todayRef.current?.closest(".home-list")?.querySelector(`[data-dream="${fresh.id}"]`);
+    el?.scrollIntoView({ block: "center", inline: "center", behavior: reducedMotion() ? "auto" : "smooth" });
+  }, [dreams]);
 
   let hint;
   if (over) hint = p ? "일주일 동안 함께해 주셔서 고맙습니다." : made.length > 1 ? `일주일 동안 꿈을 ${made.length}개나 만들었어!` : "일주일 동안 함께해 줘서 고마워!";
@@ -569,43 +622,45 @@ function Home({ role, name, dreams, mates = [], day, saveStatus, onMake, onOpen 
         <WeekSky dreams={made} today={today} over={over} />
       </header>
 
-      <div className="home-list">
-        {!dreams.length && (
-          <div className="empty">
-            <div className="empty-moon" />
-            <p>{p ? "아직 만든 꿈이 없어요." : "아직 만든 꿈이 없어."}</p>
-            <p className="wa-muted">{p ? "아래 버튼을 눌러 첫 꿈을 만들어 보세요." : "아래 버튼을 눌러서 첫 꿈을 만들어 보자!"}</p>
-          </div>
-        )}
-        {days.map((d) => (
-          <section key={d} className="day-group">
-            <h3>{d === today && !over ? `오늘 · ${d}일째` : `${d}일째`}</h3>
-            {dreams
-              .map((x, i) => ({ x, i }))
-              .filter(({ x }) => x.day === d)
-              .reverse()
-              .map(({ x, i }) => {
-                const [label, sub] = STATUS[x.status] || [x.status, ""];
-                const b = ASSISTANTS.find((a) => a.id === x.assistant);
-                const clickable = x.status !== "brewing";
-                const Tag = clickable ? "button" : "div";
-                return (
-                  <Tag key={x.id} className={`dream-card ${x.status}`} style={{ "--spine": SPINES[i % SPINES.length] }} onClick={clickable ? () => onOpen(x.id) : undefined}>
-                    <span className="mini-book">{x.status === "brewing" ? <span className="zz">z</span> : null}</span>
-                    <span className="dc-body">
-                      <b>{x.nightmare?.title || NO_TITLE[x.status]?.[p ? 1 : 0] || ""}</b>
-                      <small>
-                        <em className={`st ${x.status}`}>{label}</em>
-                        {x.status === "shelved" && x.whatIf ? ` · 위험하다고 느낌: ${x.whatIf.danger}` : sub ? ` · ${sub}` : ""}
-                      </small>
-                    </span>
-                    {b && <span className="dc-buddy" title={`${b.name}와 만든 꿈`}><Buddy id={b.id} size={30} sleepy={x.status === "brewing"} /></span>}
-                  </Tag>
-                );
-              })}
-          </section>
-        ))}
-      </div>
+      <Edge axis="y" className="home-list" more={p ? "아래에 선반이 더 있어요" : "아래에 선반이 더 있어"}>
+        {/* 책장: 하루가 선반 한 칸. 꿈은 표지가 보이게 선반 위에 세워 둔다. */}
+        {days.map((d) => {
+          const books = dreams.map((x, i) => ({ x, i })).filter(({ x }) => x.day === d).reverse();
+          const isToday = d === today && !over;
+          const later = d > today || (over && !books.length);
+          return (
+            <section key={d} ref={isToday ? todayRef : null} className={`shelf ${isToday ? "today" : ""} ${later && !books.length ? "later" : ""}`}>
+              {/* 하루 = 선반 한 칸. 책이 많으면 옆으로 밀어서 본다(세 권이 차도 빈자리가 남아 더 놓을 수 있어 보이게). */}
+              <h3 className="shelf-label">{isToday ? `오늘 · ${d}일째` : `${d}일째`}</h3>
+              {!books.length && (
+                <div className="shelf-empty">
+                  {isToday ? (p ? "오늘의 꿈을 여기에 놓을 거예요" : "오늘 꿈을 여기에 놓을 거야") : later ? "" : p ? "이날은 꿈을 만들지 않았어요" : "이날은 꿈을 안 만들었어"}
+                </div>
+              )}
+              {books.length > 0 && <Edge axis="x" className="shelf-books">
+                {books.map(({ x, i }) => {
+                  const [label] = STATUS[x.status] || [x.status];
+                  const b = ASSISTANTS.find((a) => a.id === x.assistant);
+                  const clickable = x.status !== "brewing";
+                  const Tag = clickable ? "button" : "div";
+                  const title = x.nightmare?.title || NO_TITLE[x.status]?.[p ? 1 : 0] || "";
+                  return (
+                    <Tag key={x.id} data-dream={x.id} className={`bk ${x.status}`} style={{ "--spine": spineOf(dreams, i) }} onClick={clickable ? () => onOpen(x.id) : undefined} aria-label={`${title}, ${label}${b ? `, ${b.with} 만든 꿈` : ""}`}>
+                      {x.status === "arrived" && <span className="bk-new">새 꿈</span>}
+                      <span className="bk-title">{title}</span>
+                      <span className="bk-foot">
+                        <em className="bk-st">{x.status === "brewing" ? <span className="zz">z</span> : null}{x.status === "arrived" ? (p ? "눌러서 읽기" : "눌러서 읽어 봐") : label}</em>
+                        {b && <span className="bk-buddy"><Buddy id={b.id} size={22} sleepy={x.status === "brewing"} /></span>}
+                      </span>
+                    </Tag>
+                  );
+                })}
+              </Edge>}
+              <div className="shelf-plank" />
+            </section>
+          );
+        })}
+      </Edge>
 
       <div className="home-bottom">
         <p className="home-hint">{hint}</p>

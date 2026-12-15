@@ -31,4 +31,15 @@ export function mergeDreams(local = [], server = []) {
 // 꿈 개수에 세는 상태 (못 만든 꿈은 세지 않는다)
 export const isDream = (d) => d.status === "brewing" || d.status === "arrived" || d.status === "shelved";
 
-export const SPINES = ["#7d6bb8", "#c9785a", "#5f8f7a", "#c9a24a", "#6b84b8", "#b86b8c", "#8c7a5f"];
+// 책 색 = 그 꿈을 같이 만든 조수의 색. 같은 조수와 만든 책끼리는 밝기만 조금씩 다르다(책장이 단조롭지 않게).
+// 조수 캐릭터 색보다 조금 짙다: 책 색 위에 흰 글씨(단추, 표지 제목)를 올리기 때문.
+const BOOK_COLORS = {
+  owl: ["#7566b8", "#8677c6", "#6558a6"],
+  cat: ["#c9785a", "#d48a6c", "#b5684c"],
+  lamp: ["#b8923a", "#c6a24c", "#a37f2e"],
+};
+export function spineOf(dreams, k) {
+  const shades = BOOK_COLORS[dreams[k]?.assistant] || BOOK_COLORS.owl;
+  const nth = dreams.slice(0, k).filter((d) => d.assistant === dreams[k]?.assistant).length;
+  return shades[nth % shades.length];
+}
