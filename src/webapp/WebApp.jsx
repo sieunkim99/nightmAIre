@@ -4,7 +4,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ASSISTANTS, SCRIPT, voice } from "./script.js";
 import { studyDay, DAYS, spineOf, mergeDreams, isDream } from "./store.js";
-import { takeCode, forgetCode, fetchMe, saveSoon, retryDream, selectFuture } from "./studyApi.js";
+import { takeCode, forgetCode, fetchMe, saveSoon, retryDream, selectFuture, readPhoto } from "./studyApi.js";
 import { sfx, ambient, unlock, isMuted, setMuted, onMuted } from "./sound.js";
 import QuestionArt from "./QuestionArt.jsx";
 import "./webapp.css";
@@ -134,6 +134,7 @@ export default function WebApp() {
         sync={() => fetchMe(code)}
         retry={(id) => retryDream(code, id)}
         choose={(id,selection)=>selectFuture(code,id,selection)}
+        readPhoto={(image) => readPhoto(code, image)}
         persist={(s, onStatus) => saveSoon(code, { welcomed: s.welcomed, startedAt: s.startedAt, dayShift: s.dayShift, dreams: s.dreams, reflections: s.reflections }, onStatus)}
       />
     );
@@ -270,7 +271,7 @@ function Gate({ mode, onRetry }) {
 
 // profile: { role, name, band } — 개인 링크로 들어온 참여자
 // 흐름: 홈(지금까지 만든 꿈 목록) → 꿈 만들기 → 이번 꿈의 조수 고르기 → 대화 → 홈
-function Studio({ profile, initial, mates: mates0, sync, retry, choose, persist }) {
+function Studio({ profile, initial, mates: mates0, sync, retry, choose, readPhoto, persist }) {
   const [st, setSt] = useState(initial);
   const [saveStatus, setSaveStatus] = useState("");
   const [screen, setScreen] = useState("home");
@@ -352,6 +353,7 @@ function Studio({ profile, initial, mates: mates0, sync, retry, choose, persist 
         assistant={buddyOf(buddyId)}
         day={today}
         nth={dreams.filter((d) => d.day === today).length + 1}
+        readPhoto={readPhoto}
         onCancel={() => setScreen("home")}
         onDone={(input, ingredients, photo) => {
           const id = `d${Date.now().toString(36)}`;
@@ -820,8 +822,41 @@ function Home({ role, name, dreams, mates = [], day, reflections = {}, dreamBy =
 // 채팅 대신 게임의 대화 장면처럼: 밤 배경 가운데 조수가 있고, 아래 대사 상자에 질문이 하나씩 나온다.
 // 답하면 재료 카드가 병으로 날아가 쌓이고, 다 모으면 병을 꿈 공장으로 보낸다.
 // 지나간 답은 '수첩'에서 다시 볼 수 있다. 점수·시간 제한 같은 보상 요소는 넣지 않는다 (답을 서두르지 않게).
-function Chat({ role, assistant, day, nth, onCancel, onDone }) {
-  const steps = SCRIPT[role].filter(s=>!["ingredient.secret","ingredient.spooky"].includes(s.key));
+// 사진을 서버로 보내기 전에 줄인다: 긴 변 1600px, JPEG. 글자를 읽을 수 있을 만큼은 남긴다. → data URL
+async function shrinkPhoto(file) {
+  const img = await new Promise((ok, no) => { const el = new Image(); el.onload = () => ok(el); el.onerror = no; el.src = URL.createObjectURL(file); });
+  const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.naturalWidth * k);
+  c.height = Math.round(img.naturalHeight * k);
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff";
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0, c.width, c.height);
+  URL.revokeObjectURL(img.src);
+  let out = c.toDataURL("image/jpeg", 0.82);
+  if (out.length > 2_600_000) out = c.toDataURL("image/jpeg", 0.6);
+  return out;
+}
+// 사진에서 읽은 대화를 "AI한테 뭐라고 부탁했어? AI는 뭐라고 해 줬어?"의 답으로 쓸 글
+const readingText = (r) => [r.asked && `내가 부탁한 것: ${r.asked}`, r.answered && `AI가 해 준 말: ${r.answered}`].filter(Boolean).join("\n");
+
+function Chat({ role, assistant, day, nth, readPhoto, onCancel, onDone }) {
+  // 아이가 붙인 사진을 서버가 읽었으면, 사진 질문 바로 뒤에 "이렇게 읽었는데 맞아?" 확인을 끼운다.
+  // 맞다고 하면 그 내용이 6번(AI한테 뭐라고 부탁했어?)의 답이 되고 그 질문은 건너뛴다. 고친다고 하면 그 질문에 읽은 글이 채워져 나온다.
+  // 보호자의 6번은 보호자의 짐작을 묻는 질문이라 건너뛰지 않는다.
+  const [check, setCheck] = useState(null); // 확인받을 읽은 내용 { asked, answered, pii }
+  const [confirmed, setConfirmed] = useState(false);
+  const [prefill, setPrefill] = useState("");
+  const [imagined, setImagined] = useState(false); // 아이가 "상상한 일"이라고 했으면 화면 사진이 있을 수 없으니 사진 질문을 건너뛴다
+  const steps = useMemo(() => {
+    const base = SCRIPT[role].filter(s=>!["ingredient.secret","ingredient.spooky"].includes(s.key) && !(imagined && s.key === "photo"));
+    if (!check) return base;
+    const ask = { key: "photo.check", kind: "check", choiceOnly: true, chips: ["맞아", "고칠래"], ask: 0,
+      say: ["화면을 이렇게 읽었어. 맞아?", `나: “${check.asked}”`, ...(check.answered ? [`AI: “${check.answered}”`] : []), ...(check.pii?.length ? ["이름 같은 건 내가 바꿔서 적었어."] : [])] };
+    const k = base.findIndex((x) => x.key === "photo");
+    return [...base.slice(0, k + 1), ask, ...base.slice(k + 1)].filter((x) => !(confirmed && x.key === "interaction"));
+  }, [role, check, confirmed, imagined]);
   const [futureConditions,setFutureConditions]=useState([]);
   const [customCondition,setCustomCondition]=useState("");
   const p = role === "parent";
@@ -829,7 +864,7 @@ function Chat({ role, assistant, day, nth, onCancel, onDone }) {
   const [i, setI] = useState(0);
   const [text, setText] = useState("");
   const [answers, setAnswers] = useState({});
-  const [photo, setPhoto] = useState(null); // { name, url }
+  const [photo, setPhoto] = useState(null); // { name, url, key, reading } (key·reading은 서버가 저장하고 읽은 뒤에 붙는다)
   const [thinking, setThinking] = useState(true); // 조수가 받아 적는 중 (다음 대사 전)
   const [finished, setFinished] = useState(false);
   const [react, setReact] = useState(""); // 방금 답에 대한 맞장구
@@ -849,9 +884,22 @@ function Chat({ role, assistant, day, nth, onCancel, onDone }) {
     return () => clearTimeout(t);
   }, [i, finished]);
 
-  function answer(value, { skip = false, react: say } = {}) {
+  // "고칠래"를 고른 뒤 6번 질문에 오면 읽은 글을 글 칸에 채워 둔다
+  useEffect(() => {
+    if (step?.key === "interaction" && prefill) {
+      setText(prefill);
+      setPrefill("");
+    }
+  }, [step?.key]);
+
+  function answer(value, { skip = false, react: say, force = false } = {}) {
     const v = skip ? "" : value.trim();
-    if (thinking || (!skip && !v)) return;
+    if ((thinking && !force) || (!skip && !v)) return;
+    if (step.key === "source" && role === "child") setImagined(v === step.chips[2]);
+    if (step.key === "photo.check") {
+      if (v === step.chips[0]) setConfirmed(true);
+      else setPrefill(readingText(check));
+    }
     const next = { ...answers, [step.key]: v };
     setAnswers(next);
     setText("");
@@ -874,12 +922,24 @@ function Chat({ role, assistant, day, nth, onCancel, onDone }) {
     setTimeout(() => sfx("plop"), 820); // 병에 떨어지는 순간
   }
 
-  function onPhoto(e) {
+  // 사진을 고르면: 줄여서 서버에 올리고, 서버가 읽는 동안 조수가 기다리게 한다. 읽기에 실패해도 사진만 붙인 것으로 치고 넘어간다.
+  async function onPhoto(e) {
     const f = e.target.files?.[0];
-    if (!f) return;
-    setPhoto({ name: f.name, url: URL.createObjectURL(f) });
     e.target.value = "";
-    answer(p ? "사진 1장 붙였어요" : "사진 1장 붙였어", { react: tone.photo }); // 사진을 고르면 바로 다음 질문으로
+    if (!f) return;
+    setThinking(true);
+    setReact(p ? "화면을 보고 있어요…" : "화면을 보고 있어…");
+    let ph = { name: f.name, url: URL.createObjectURL(f) };
+    setPhoto(ph);
+    try {
+      const r = await readPhoto(await shrinkPhoto(f));
+      ph = { ...ph, key: r.key, reading: r.reading };
+      setPhoto(ph);
+      if (!p && r.reading?.ok) setCheck(r.reading);
+    } catch {
+      /* 올리기·읽기 실패: 사진 없이 질문을 이어 간다 */
+    }
+    answer(p ? "사진 1장 붙였어요" : "사진 1장 붙였어", { react: tone.photo, force: true });
   }
 
   function send() {
@@ -888,11 +948,13 @@ function Chat({ role, assistant, day, nth, onCancel, onDone }) {
     for (const [k, v] of Object.entries(answers)) {
       if (k === "ingredient.secret") ingredients.secret = v;
       else if (k === "ingredient.spooky") ingredients.spooky = v === steps.find((x) => x.key === k).chips[1] ? "spooky" : "mild";
-      else if (k !== "photo") input[k] = v; // 사진 질문은 파이프라인 입력이 아니다
+      else if (k !== "photo" && k !== "photo.check") input[k] = v; // 사진 질문과 읽은 내용 확인은 파이프라인 입력이 아니다
     }
+    // 읽은 내용이 맞다고 했으면 그 글이 6번의 답이다 (그 질문은 묻지 않았다)
+    if (confirmed && check) input.interaction = readingText(check);
     setSending(true); // 병이 꿈 공장으로 날아간다
     sfx("whoosh");
-    setTimeout(() => onDone(input, ingredients, photo ? { attached: true, name: photo.name } : null), 1100);
+    setTimeout(() => onDone(input, ingredients, photo ? { attached: true, name: photo.name, key: photo.key, reading: photo.reading, confirmed } : null), 1100);
   }
 
   const filled = Object.keys(answers).length;
@@ -913,7 +975,7 @@ function Chat({ role, assistant, day, nth, onCancel, onDone }) {
         <div className="qart-area">
           {!finished && !thinking && step && (
             <div className="qart" key={step.key}>
-              <QuestionArt k={step.key} />
+              <QuestionArt k={step.kind === "check" ? "photo" : step.key} />
               <i /><i />
             </div>
           )}
@@ -971,7 +1033,7 @@ function Chat({ role, assistant, day, nth, onCancel, onDone }) {
                   rows={2}
                   value={text}
                   enterKeyHint="send"
-                  placeholder={step.key === "ingredient.secret" ? `예: ${step.chips.slice(0, 3).join(", ")}` : p ? "수첩에 편하게 적어 주세요" : "수첩에 적어 줘"}
+                  placeholder={p ? "수첩에 편하게 적어 주세요" : "수첩에 적어 줘"}
                   onChange={(e) => setText(e.target.value)}
                   onCompositionStart={() => (composing.current = true)}
                   onCompositionEnd={() => (composing.current = false)}

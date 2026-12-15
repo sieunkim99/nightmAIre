@@ -3,10 +3,9 @@
 // 질문은 조수와 상관없이 같고, 조수별 말투(인사·맞장구·마무리)는 아래 VOICE에 있다.
 //   key       파이프라인 input 필드 (ingredient.* 는 ingredients로 감)
 //   say       조수 말풍선 (여러 줄 가능)
-//   chips     빠른 답 (누르면 입력칸에 들어감, 고쳐 쓸 수 있음)
+//   chips     고르기만 하는 질문(choiceOnly)의 선택지. 글로 답하는 질문에는 예시 답을 두지 않는다 (2026-12-16 선명 결정: 답을 이끌지 않게, 자료에서도 지움)
 //   optional  "넘어가기" 허용
 //   kind      "photo"면 사진 질문: 첫 카드는 사진 고르기, 둘째 카드는 없음. 파이프라인 입력에는 넣지 않는다
-//   chips     글로 쓰는 질문에서는 화면에 보이지 않는다 (choiceOnly 질문만 카드로 보임)
 //   ask       수첩 보기에서 질문으로 보여 줄 say의 줄 번호 (기본 0)
 
 // tags·about: 조수 고르기 화면에서 보여 주는 성격과 말투 설명 (about은 [아이용, 보호자용]).
@@ -32,34 +31,34 @@ export const ASSISTANTS = [
 ];
 
 const CHILD = [
-  { key: "context", say: ["오늘 AI를 쓰거나, 누가 쓰는 걸 본 적 있어?", "어떤 상황이었는지 들려줘."], chips: ["숙제할 때", "궁금한 게 있을 때", "친구 일로", "심심해서", "다른 사람이 쓰는 걸 봤어"] },
-  { key: "photo", kind: "photo", say: ["그때 AI 화면 사진이 있으면 보여 줄래?", "이름이나 얼굴이 보이면 가려 줘. 사진은 꿈 재료로만 보고 저장하지 않아."], chips: ["사진 붙이기", "없어"], choiceOnly: true },
+  { key: "context", say: ["오늘 AI를 쓰거나, 누가 쓰는 걸 본 적 있어?", "어떤 상황이었는지 들려줘."] },
   { key: "source", say: ["그건 네가 직접 한 일이야? 아니면 보거나 들은 일? 상상한 일이어도 괜찮아."], chips: ["내가 직접 했어", "보거나 들었어", "상상한 일이야"], choiceOnly: true },
   { key: "purpose", say: ["AI로 무엇을 하고 싶었어?"] },
-  { key: "motivation", say: ["다른 방법도 있었을 텐데, 왜 AI한테 물어봤어?"], chips: ["빨라서", "물어볼 사람이 없어서", "다른 사람한테 말하기 싫어서", "그냥"] },
+  { key: "motivation", say: ["다른 방법도 있었을 텐데, 왜 AI한테 물어봤어?"] },
+  { key: "photo", kind: "photo", say: ["그때 AI 화면 사진이 있으면 보여 줄래?", "이름이나 얼굴이 보이면 가려 줘. 사진은 연구 선생님만 볼 수 있어."], chips: ["사진 붙이기", "없어"], choiceOnly: true },
   { key: "interaction", say: ["AI한테 뭐라고 부탁했어? AI는 뭐라고 해 줬어?"] },
   { key: "outcome", say: ["AI 답을 듣고 나서 어떻게 했어?"] },
-  { key: "benefit", say: ["좋았던 점이나 편했던 점도 있었어?"], chips: ["빨리 끝났어", "내 편이 돼 줬어", "몰랐던 걸 알게 됐어", "재밌었어"] },
-  { key: "emotion", say: ["그때 기분이 어땠어? 왜 그런 기분이 들었어?"], chips: ["좋았어", "안심됐어", "신났어", "그냥 그랬어", "찝찝했어", "불안했어"] },
-  { key: "concern", say: ["혹시 조금이라도 찝찝하거나 걱정되는 부분도 있었어?", "아주 작은 거라도 좋은 꿈 재료가 돼."], chips: ["없었어", "AI 말이 맞는지 모르겠어", "들킬까 봐", "내가 안 한 것 같아서"], optional: true },
+  { key: "emotion", say: ["그때 기분이 어땠어? 왜 그런 기분이 들었어?"] },
+  { key: "benefit", say: ["좋았던 점이나 편했던 점도 있었어?"] },
+  { key: "concern", say: ["혹시 조금이라도 찝찝하거나 걱정되는 부분도 있었어?", "아주 작은 거라도 좋은 꿈 재료가 돼."], optional: true },
   { key: "imagination", say: ["마지막 질문! 이런 일이 계속되면 어떤 일이 생길 것 같아?"], optional: true },
-  { key: "ingredient.secret", say: ["재료 수첩이 거의 다 찼어.", "꿈에 꼭 데려가고 싶은 물건 하나만 골라 줄래?"], ask: 1, chips: ["도장", "안경", "연필", "열쇠", "시계", "우산"], optional: true },
+  { key: "ingredient.secret", say: ["재료 수첩이 거의 다 찼어.", "꿈에 꼭 데려가고 싶은 물건 하나만 골라 줄래?"], ask: 1, optional: true },
   { key: "ingredient.spooky", say: ["꿈은 얼마나 으스스했으면 좋겠어?"], chips: ["조금만", "꽤 으스스하게"], choiceOnly: true },
 ];
 
 const PARENT = [
-  { key: "context", say: ["오늘은 아이가 AI를 쓰는 모습을 떠올려 볼게요.", "아이가 생활 속 어떤 상황에서 AI를 사용한다고 생각하세요?"], ask: 1, chips: ["숙제·공부", "궁금한 게 있을 때", "친구 관계", "놀이·심심할 때", "잘 모르겠어요"] },
-  { key: "photo", kind: "photo", say: ["그때의 AI 화면 사진이 있으면 보여 주시겠어요?", "이름이나 얼굴이 보이면 가려 주세요. 사진은 꿈 재료로만 참고하고 저장하지 않아요."], chips: ["사진 붙이기", "없어요"], choiceOnly: true },
+  { key: "context", say: ["오늘은 아이가 AI를 쓰는 모습을 떠올려 볼게요.", "아이가 생활 속 어떤 상황에서 AI를 사용한다고 생각하세요?"], ask: 1 },
   { key: "source", say: ["직접 보셨나요, 아이에게 들으셨나요, 아니면 짐작이신가요?", "짐작이어도 좋은 재료예요."], chips: ["직접 봤어요", "아이에게 들었어요", "짐작이에요"], choiceOnly: true },
   { key: "purpose", say: ["아이가 무엇을 위해 AI를 사용한다고 생각하세요?"] },
-  { key: "motivation", say: ["다른 방법 대신 AI를 쓰는 이유는 무엇이라고 생각하세요?"], chips: ["빨라서", "물어볼 사람이 없어서", "편해서", "잘 모르겠어요"] },
+  { key: "motivation", say: ["다른 방법 대신 AI를 쓰는 이유는 무엇이라고 생각하세요?"] },
+  { key: "photo", kind: "photo", say: ["그때의 AI 화면 사진이 있으면 보여 주시겠어요?", "이름이나 얼굴이 보이면 가려 주세요. 사진은 연구자만 볼 수 있어요."], chips: ["사진 붙이기", "없어요"], choiceOnly: true },
   { key: "interaction", say: ["아이가 AI에게 무엇을 부탁한다고 생각하세요?"] },
   { key: "outcome", say: ["아이가 AI의 답을 어떻게 활용한다고 생각하세요?"] },
+  { key: "emotion", say: ["아이의 이런 AI 사용을 생각하면 어떤 감정이 드세요? 왜 그런가요?"] },
   { key: "benefit", say: ["아이에게 어떤 도움이 된다고 생각하세요?"] },
-  { key: "emotion", say: ["아이의 이런 AI 사용을 생각하면 어떤 감정이 드세요? 왜 그런가요?"], chips: ["든든해요", "편리해요", "조금 불안해요", "걱정돼요", "복잡해요"] },
   { key: "concern", say: ["어떤 부분이 불안하거나 걱정되세요?"], optional: true },
   { key: "imagination", say: ["이런 AI 사용이 계속된다면 어떤 일이 생길 수 있을까요?"], optional: true },
-  { key: "ingredient.secret", say: ["꿈에 등장했으면 하는 물건이 있으면 하나 골라 주세요."], chips: ["안경", "시계", "열쇠", "공책", "등불"], optional: true },
+  { key: "ingredient.secret", say: ["꿈에 등장했으면 하는 물건이 있으면 하나 골라 주세요."], optional: true },
   { key: "ingredient.spooky", say: ["꿈의 분위기는 어느 정도가 좋을까요?"], chips: ["잔잔하게", "조금 으스스하게"], choiceOnly: true },
 ];
 

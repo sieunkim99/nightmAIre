@@ -32,13 +32,13 @@ function Defs({ rows, className = "text-body2" }) {
   );
 }
 
-function Dream({ d, imgs }) {
+function Dream({ d, imgs, photo }) {
   const buddy = ASSISTANTS.find((a) => a.id === d.assistant);
   const g = d.gen || {};
   const meta = [
     `${fmtTime(d.sentAt)} 보냄`,
     buddy && `조수 ${buddy.name}`,
-    d.photo && "사진 붙임(저장 안 함)",
+    d.photo && (d.photo.key ? "사진 붙임" : "사진 붙임(저장 전 방식, 사진 없음)"),
     g.ms && `${Math.round(g.ms / 1000)}초`,
     g.usage && `토큰 ${(g.usage.input + g.usage.output).toLocaleString()}`,
     g.images?.of && `그림 ${g.images.drawn}/${g.images.of}`,
@@ -68,6 +68,20 @@ function Dream({ d, imgs }) {
         {g.error && <p className="text-label2 text-destructive">오류: {g.error}</p>}
 
         <Section title="재료 (참여자의 답)"><Defs rows={materials} /></Section>
+        {/* 참여자가 붙인 AI 화면 사진과 서버가 읽은 내용. 본인의 앱과 가족에게는 보이지 않는다. */}
+        {d.photo?.key && (
+          <Section title="붙인 AI 화면">
+            <div className="grid gap-3 sm:grid-cols-[160px_1fr]">
+              {photo ? <a href={photo} target="_blank" rel="noreferrer"><img src={photo} alt="참여자가 붙인 AI 화면" className="w-full rounded-md border" /></a> : <div className="grid h-32 place-items-center rounded-md border text-xs text-muted-foreground">사진 불러오는 중</div>}
+              <div className="grid content-start gap-2">
+                {d.photo.reading?.pii?.length > 0 && <p className="text-label2 text-destructive">개인정보 보임: {d.photo.reading.pii.join(", ")}</p>}
+                {d.photo.reading ? (
+                  <Defs rows={[["읽기", d.photo.reading.ok ? (d.photo.reading.demo ? "읽음 (데모 예시)" : "읽음") : "읽지 못함"], ["부탁한 것", d.photo.reading.asked || "-"], ["AI의 답", d.photo.reading.answered || "-"], ["주제", d.photo.reading.topic || "-"], ["참여자 확인", d.photo.confirmed ? "맞다고 함 (6번 질문 건너뜀)" : "확인 안 함 또는 고쳐 씀"]]} />
+                ) : <p className="text-body2 text-muted-foreground">읽은 내용 없음</p>}
+              </div>
+            </div>
+          </Section>
+        )}
         {(g.presented?.length>0||d.selectionHistory?.length>0)&&<Section title="미래 탐색 및 선택"><Defs rows={[["가상 조건",(d.ingredients?.assumptions||[]).join(", ")],["직접 조건",d.ingredients?.whatIf||""],["제시 순서",(g.presentationHistory||[g.presented||[]]).map(list=>list.map(c=>c.title).join(" → ")).join("\n")],["선택 기록",(d.selectionHistory||[]).map(s=>s.skipped?"건너뜀":`${s.candidateId} · ${s.reason||"이유 없음"} · ${s.creativeIngredient||"재료 없음"}`).join("\n")]]}/></Section>}
 
         {g.validation?.failures?.length > 0 && (
@@ -136,6 +150,13 @@ export function DreamSheet({ person: p, code, onClose }) {
     api(`/participants/${p.id}/images`, { code }).then(setImgs).catch(() => {});
   }, [p.id, hasPics, code]);
 
+  const [photos, setPhotos] = useState({});
+  const hasPhotos = dreams.some((d) => d.photo?.key);
+  useEffect(() => {
+    if (!hasPhotos) return;
+    api(`/participants/${p.id}/photos`, { code }).then(setPhotos).catch(() => {});
+  }, [p.id, hasPhotos, code]);
+
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full gap-0 sm:max-w-2xl">
@@ -146,7 +167,7 @@ export function DreamSheet({ person: p, code, onClose }) {
         <div className="flex-1 overflow-y-auto p-4">
           {!dreams.length && <p className="text-muted-foreground">아직 보낸 재료가 없어요.</p>}
           <Accordion type="multiple" defaultValue={dreams.filter(needsLook).map((d) => d.id)} className="grid gap-3">
-            {dreams.map((d) => <Dream key={d.id} d={d} imgs={imgs[d.id]} />)}
+            {dreams.map((d) => <Dream key={d.id} d={d} imgs={imgs[d.id]} photo={photos[d.id]} />)}
           </Accordion>
           {/* 가족의 꿈을 읽고 쓴 카드. 쓴 사람의 기록에만 있고, 꿈 주인의 앱에는 보이지 않는다. */}
           {Object.keys(p.state?.reflections || {}).length > 0 && (

@@ -316,6 +316,19 @@ function cleanAnswers(o, n = 2000) {
   }
   return out;
 }
+// 참여자가 붙인 AI 화면 사진. key는 서버가 저장하며 돌려준 이름(photos/…), reading은 서버가 사진에서 읽어 준 내용,
+// confirmed는 참여자가 읽은 내용이 맞다고 했는지. 사진 자체는 저장소에 있고 여기에는 이름만 둔다.
+function cleanPhoto(ph) {
+  if (!ph) return null;
+  const out = { attached: true, name: str(ph.name, 120) };
+  if (typeof ph.key === "string" && /^photos\/[\w-]{1,64}\/[a-z0-9]{6,24}\.jpg$/i.test(ph.key)) out.key = ph.key;
+  if (ph.reading && typeof ph.reading === "object") {
+    const r = ph.reading;
+    out.reading = { ok: r.ok === true, asked: str(r.asked, 600), answered: str(r.answered, 600), topic: str(r.topic, 120), pii: (Array.isArray(r.pii) ? r.pii : []).slice(0, 8).map((x) => str(x, 40)), demo: r.demo === true || undefined };
+    out.confirmed = ph.confirmed === true;
+  }
+  return out;
+}
 // 앱이 새로 만든 꿈: 재료만 받는다. 악몽·생성 상태는 서버만 쓴다.
 function newDream(d) {
   if (!d || typeof d.id !== "string" || !/^[a-z0-9]{4,24}$/i.test(d.id)) return null;
@@ -325,7 +338,7 @@ function newDream(d) {
     assistant: str(d.assistant, 20) || null,
     input: cleanAnswers(d.input),
     ingredients: cleanAnswers(d.ingredients, 200),
-    photo: d.photo ? { attached: true, name: str(d.photo.name, 120) } : null,
+    photo: cleanPhoto(d.photo),
     status: "brewing",
     sentAt: Number.isFinite(d.sentAt) ? d.sentAt : Date.now(),
   };
