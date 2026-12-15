@@ -280,17 +280,13 @@
 .illus p { font-size: 12.5px; color: #8d7f62; margin: 6px 0 0; }
 .beat { font-size: 12px; color: var(--spine); margin: 14px 0 4px; }
 .scene-text { font-family: "Gowun Dodum", sans-serif; font-size: 17px; line-height: 1.8; margin: 0; }
-.rewind { margin-top: 14px; border: 1.5px solid var(--spine); border-radius: 14px; padding: 10px 12px; background: color-mix(in srgb, var(--spine) 8%, #fff); }
-.rewind-h { font-size: 13px; color: var(--spine); font-weight: 500; }
-.rewind p { font-size: 13.5px; margin: 4px 0 0; }
-.rewind .rewind-note { font-size: 12px; color: var(--mute); }
 .book-nav { display: flex; gap: 10px; padding-top: 14px; flex: none; }
 .book-nav .wa-btn { flex: 1; }
 .book-nav .wa-btn.ghost { color: var(--ink); }
 .wa-book .wa-btn:not(.glow):not(.ghost) { background: var(--spine); }
 .back-read { color: var(--ink); margin-top: 8px; }
 
-/* What if 카드: 종이 위에 바로 쓴다(상자 속 상자 없음). 조수가 묻고 → 질문 둘 → 맨 아래 단추 */
+/* 돌아보기 카드: 종이 위에 바로 쓴다(상자 속 상자 없음). 조수가 묻고 → 질문 둘 → 맨 아래 단추 */
 .whatif { flex: 1; display: flex; flex-direction: column; }
 .whatif-head { display: flex; align-items: center; gap: 12px; padding-bottom: 18px; }
 .whatif-head .buddy { flex: none; }
@@ -400,7 +396,6 @@
 .wa-book .book-nav .wa-btn.waiting { opacity: .55; }
 .wa-book .book-nav .wa-btn { transition: opacity .3s ease-out; }
 .scene .beat { animation: wa-in .5s ease-out .15s backwards; }
-.scene .rewind { animation: wa-in .5s ease-out backwards; }
 .illus.pic { background: #1d1a33; border-color: rgba(60,40,10,.18); }
 .illus.pic img { animation: pic-in 1.4s cubic-bezier(.23,1,.32,1) backwards, pic-drift 16s ease-in-out 1.4s infinite alternate; }
 @keyframes pic-in { from { opacity: 0; filter: blur(10px); transform: scale(1.07); } }
@@ -408,7 +403,7 @@
 .cover > * { animation: wa-in .7s ease-out backwards; }
 .cover > :nth-child(2) { animation-delay: .25s; } .cover > :nth-child(3) { animation-delay: .6s; } .cover > :nth-child(4) { animation-delay: .95s; }
 @media (prefers-reduced-motion: reduce) {
-  .illus.pic img, .cover > *, .scene .beat, .scene .rewind { animation: none; }
+  .illus.pic img, .cover > *, .scene .beat { animation: none; }
 }
 
 /* ── 그림책 결 (시안, 2026-12-15) ─────────────────────────────────
@@ -446,7 +441,6 @@
 .illus.pic { border: none; background: none; border-radius: 0; margin: -6px -8px 4px;
   -webkit-mask-image: radial-gradient(ellipse 60% 62% at 50% 50%, #000 70%, transparent 100%); mask-image: radial-gradient(ellipse 60% 62% at 50% 50%, #000 70%, transparent 100%); }
 .cover-rule { border: 1.5px dashed var(--line); border-radius: var(--wob); background: none; }
-.rewind { border: 1.5px dashed var(--spine); border-radius: var(--wob); background: none; }
 /* 그림책 결: 나머지 화면 (홈 위쪽, 시작, 조수 고르기, 대화, 수첩) */
 .wa { --night-line: rgba(255,255,255,.34); --night-fill: rgba(255,255,255,.07); --moon: #f3dba6; }
 /* 밤하늘: 또렷한 별 대신 분필로 찍은 점, 달은 뿌옇게 번진다 */
@@ -485,8 +479,6 @@
 .fly-chip { border: 1.5px solid var(--line); background: var(--paper); }
 .nb-page { background: var(--paper); border-top: 1.5px solid var(--line); border-radius: 22px 18px 0 0; }
 .nb-page li { border-bottom: 1.5px dashed var(--line); }
-.rewind-h { display: flex; align-items: center; gap: 6px; font-size: 14px; }
-.rewind-h svg { flex: none; }
 /* 장면 그림: 다 받은 뒤, 책장이 넘어온 뒤에 천천히 떠오른다 (Pic) */
 .illus.pic { opacity: 0; filter: blur(14px); transition: opacity 2.2s cubic-bezier(.4,0,.2,1) .15s, filter 2.6s cubic-bezier(.22,1,.36,1) .15s; }
 .illus.pic.shown { opacity: 1; filter: blur(0); }
@@ -594,7 +586,7 @@ button.bk:active { transform: translateY(-6px) rotate(-2deg); }
 .bk.choosing { box-shadow: inset 9px 0 0 rgba(0,0,0,.16), inset 10.5px 0 0 rgba(255,255,255,.14), 0 0 0 4px rgba(243,219,166,.30), 0 0 30px rgba(243,219,166,.85); animation: bk-bob 2.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .bk.choosing { animation: none; } }
 
-/* What if 카드: 질문 6개를 하나씩. 위에 진행 점, 아래에 이전·다음 */
+/* 돌아보기 카드: 질문 6개를 하나씩. 위에 진행 점, 아래에 이전·다음 */
 .whatif-steps { display: flex; gap: 6px; margin: 0 0 4px; padding: 0; list-style: none; }
 .whatif-steps li { flex: 1; height: 5px; border-radius: 3px; background: rgba(58,51,80,.14); }
 .whatif-steps li.done { background: color-mix(in srgb, var(--spine) 45%, transparent); }
@@ -609,7 +601,7 @@ button.bk:active { transform: translateY(-6px) rotate(-2deg); }
 @media (prefers-reduced-motion: reduce) { .whatif-q.one .q { animation: none; } }
 .whatif-q.one { min-height: 206px; } /* 고르기 질문에서도 카드 높이가 줄지 않게 */
 
-/* What if 카드: 글자 수 (모든 질문 필수) */
+/* 돌아보기 카드: 글자 수 (모든 질문 필수) */
 .whatif-count { margin: 6px 2px 0; text-align: right; font-size: 12.5px; color: var(--mute); }
 .whatif-count.ok { color: var(--spine); }
 
@@ -662,3 +654,27 @@ button.bk:active { transform: translateY(-6px) rotate(-2deg); }
 @media (prefers-reduced-motion: reduce) { .quest-back, .quest-sheet { animation: none; } }
 
 .shelf-label span { opacity: .75; font-size: .92em; }
+
+/* 표지: 이미 쓴 카드로 바로 가는 단추 */
+.cover-card { margin-top: 14px; align-self: center; padding: 10px 20px; }
+/* 쓴 카드 보기: 질문과 내 답을 모아서 */
+.whatif-read { flex: 1; min-height: 0; overflow-y: auto; margin: 12px 0 0; display: grid; gap: 12px; align-content: start; }
+.whatif-read > div { padding-bottom: 11px; border-bottom: 1.5px dashed var(--line, #ddd2bd); }
+.whatif-read > div:last-child { border-bottom: none; }
+.whatif-read dt { display: flex; gap: 8px; font-size: 13px; line-height: 1.4; color: var(--mute); }
+.whatif-read dt i { flex: none; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 700; background: color-mix(in srgb, var(--spine) 16%, transparent); color: var(--spine); }
+.whatif-read dd { margin: 4px 0 0 26px; font-size: 15px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+
+/* 꿈을 기다리는 화면 */
+.wait-dots { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: middle; }
+.wait-dots i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .25; animation: wait-dot 1.2s ease-in-out infinite; }
+.wait-dots i:nth-child(2) { animation-delay: .2s; }
+.wait-dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes wait-dot { 40% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .wait-dots i { animation: none; opacity: .6; } }
+.back-gap { width: 28px; height: 36px; flex: none; }
+
+/* 가족의 꿈에 쓰는 카드: 꿈 주인에게는 안 보인다는 안내 */
+.whatif-private { margin: -6px 0 14px; padding: 7px 10px; font-size: 12.5px; line-height: 1.45; color: var(--ink); background: color-mix(in srgb, var(--spine) 10%, transparent); border: 1.5px dashed var(--spine); border-radius: var(--wob); word-break: keep-all; }
+.wa.kb .whatif-private { display: none; }
+.quest-sheet small.quest-private { margin-top: 3px; color: var(--acc); word-break: keep-all; }

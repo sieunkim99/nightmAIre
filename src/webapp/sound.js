@@ -1,5 +1,5 @@
 // 웹앱 소리: 음악 파일 없이 Web Audio로 직접 만든다 (저작권·내려받기 없음).
-//   sfx(name)      짧은 효과음 — tap(버튼), pick(조수 고르기), plop(재료가 병에), whoosh(병을 꿈 공장으로), ding(꿈 도착), page(책장 넘김)
+//   sfx(name)      짧은 효과음 — tap(버튼), pick(조수 고르기: pick-owl 부엉, pick-cat 모모, pick-lamp 꼬마등), plop(재료가 병에), whoosh(병을 꿈 공장으로), ding(꿈 도착), page(책장 넘김)
 //   ambient(on)    잔잔한 배경음 — 낮은 화음 위에 오르골 소리가 드문드문. 무섭지 않게, 모든 꿈에서 같게 (악몽의 느낌을 음악이 바꾸지 않도록).
 //   소리 끄기는 이 기기에 기억한다 (localStorage nightmaire_sound = "off").
 // 브라우저는 사용자가 화면을 누르기 전에는 소리를 못 내므로, 첫 터치에서 AudioContext를 만든다.
@@ -88,11 +88,68 @@ function noise({ dur = 0.3, vol = 0.05, type = "bandpass", f0 = 800, f1 = f0, q 
   src.start(t);
 }
 
+// 아기 고양이 "먀옹": 높고 짧고 부드럽게. 세모파(둥근 음색)에 톱니파를 조금만 섞어 목소리 느낌만 남긴다.
+// 음높이는 살짝 올라갔다 내려오고 끝이 다시 조금 들린다(묻는 듯한 "먀?"). 크기는 다른 조수 소리와 비슷하게 작다.
+function meow() {
+  const t = ctx.currentTime;
+  const dur = 0.36;
+  const pitch = (o) => {
+    o.frequency.setValueAtTime(900, t);
+    o.frequency.linearRampToValueAtTime(1320, t + 0.09);
+    o.frequency.linearRampToValueAtTime(1020, t + 0.26);
+    o.frequency.linearRampToValueAtTime(1120, t + dur);
+  };
+  const soft = ctx.createOscillator();
+  soft.type = "triangle";
+  pitch(soft);
+  const voice = ctx.createOscillator();
+  voice.type = "sawtooth";
+  pitch(voice);
+  const voiceGain = ctx.createGain();
+  voiceGain.gain.value = 0.18;
+  // 입 모양: 벌어졌다 오므라든다. 울림은 넓게(Q 낮게) 잡아 코맹맹이 소리가 나지 않게
+  const mouth = ctx.createBiquadFilter();
+  mouth.type = "bandpass";
+  mouth.Q.value = 1.6;
+  mouth.frequency.setValueAtTime(1500, t);
+  mouth.frequency.linearRampToValueAtTime(2600, t + 0.1);
+  mouth.frequency.linearRampToValueAtTime(1700, t + dur);
+  // 거친 높은 소리를 깎는다
+  const smooth = ctx.createBiquadFilter();
+  smooth.type = "lowpass";
+  smooth.frequency.value = 3800;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.16, t + 0.05);
+  g.gain.setValueAtTime(0.16, t + 0.2);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  soft.connect(mouth);
+  voice.connect(voiceGain).connect(mouth);
+  mouth.connect(smooth).connect(g).connect(master);
+  soft.start(t); voice.start(t);
+  soft.stop(t + dur + 0.05); voice.stop(t + dur + 0.05);
+}
+
 const SFX = {
   tap: () => tone({ f0: 700, f1: 540, dur: 0.07, vol: 0.07 }),
   pick: () => {
     tone({ f0: 523, dur: 0.12, vol: 0.08 });
     tone({ f0: 784, dur: 0.18, vol: 0.08, at: 0.08 });
+  },
+  // 조수를 고를 때 그 조수다운 소리 (모두 짧고 부드럽게, 무섭지 않게)
+  // 부엉: 낮고 둥근 "부-엉" 두 번
+  "pick-owl": () => {
+    tone({ f0: 392, f1: 349, dur: 0.16, vol: 0.13, attack: 0.03 });
+    tone({ f0: 349, f1: 294, dur: 0.34, vol: 0.13, attack: 0.04, at: 0.2 });
+  },
+  // 모모(고양이): "야옹" (아래 meow)
+  "pick-cat": () => meow(),
+  // 꼬마등: 스위치 "딸깍" 뒤에 불이 켜지는 맑은 소리
+  "pick-lamp": () => {
+    noise({ dur: 0.03, vol: 0.09, type: "highpass", f0: 2400 });
+    tone({ f0: 1047, dur: 0.5, vol: 0.07, at: 0.05 });
+    tone({ f0: 1568, dur: 0.6, vol: 0.05, at: 0.11 });
+    tone({ f0: 2093, dur: 0.7, vol: 0.03, at: 0.17 });
   },
   plop: () => {
     tone({ f0: 280, f1: 640, dur: 0.13, vol: 0.16 });

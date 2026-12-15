@@ -94,7 +94,7 @@ export default function Admin() {
               <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                 {stat("가족", families.length)}
                 {stat("꿈", dreamsAll.filter(({ d }) => d.nightmare).length)}
-                {stat("What if 답", dreamsAll.filter(({ d }) => d.whatIf).length)}
+                {stat("돌아보기 카드 답", dreamsAll.filter(({ d }) => d.whatIf).length)}
                 <span>{data.live ? "실제 생성 (꿈마다 과금)" : "데모 생성 (비용 없음)"}</span>
                 {data.storage.mode === "supabase" ? <span>Supabase에 저장</span> : <Badge variant="warning">이 컴퓨터 파일에 저장</Badge>}
               </p>

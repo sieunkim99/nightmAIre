@@ -280,7 +280,7 @@ export async function familyMates(p) {
       // sent: 보낸 시각들 (앱이 자기 시간대로 '오늘 몇 개'를 센다)
       const shared = dreams
         .filter((d) => d.nightmare && (d.status === "arrived" || d.status === "shelved"))
-        .map((d) => ({ id: d.id, day: d.day, assistant: d.assistant, sentAt: d.sentAt, status: "shared", nightmare: d.nightmare }));
+        .map((d) => ({ id: d.id, day: d.day, assistant: d.assistant, sentAt: d.sentAt, status: "shared", nightmare: noTurningPoint(d.nightmare) }));
       return { role: x.role, name: x.name, relation: x.relation || "", dreams: dreams.length, sent: dreams.map((d) => d.sentAt).filter(Boolean), shared };
     });
 }
@@ -341,7 +341,7 @@ function cleanWhatIf(w) {
 }
 
 // 앱이 보낸 상태를 저장된 상태에 합친다.
-//   앱이 정하는 것: 새 꿈의 재료, What if 답, 도착한 꿈을 읽음(shelved)으로 바꾸기, 시작일,
+//   앱이 정하는 것: 새 꿈의 재료, 돌아보기 카드 답, 도착한 꿈을 읽음(shelved)으로 바꾸기, 시작일,
 //                  가족의 꿈에 쓴 되돌아보기 카드(reflections: { 꿈 id: 답 }). 쓴 사람의 기록에만 남고 꿈 주인에게는 주지 않는다.
 //   연구자가 정하는 것: 꿈 만들기 약속 시간(dreamBy, "HH:MM"). 앱은 바꾸지 못한다.
 //   서버만 정하는 것: 악몽 내용, 생성 상태(gen), 만드는 중 → 도착·실패
@@ -418,8 +418,12 @@ export function publicView(p, mates = []) {
   };
 }
 // 왜 못 만들었는지는 참여자에게 세 갈래로만 알린다 (why): 다시 보낼 수 있음 / 오늘 한도 / 그 밖
+// 되감기 지점은 없앤 기능이다. 예전에 만든 꿈에 남아 있어도 앱으로 보내지 않는다.
+const noTurningPoint = (n) => { if (!n) return n; const { turningPoint, ...rest } = n; return rest; };
+
 function publicDream(d) {
   const { gen, selection, selectionHistory, ...rest } = d;
+  if (rest.nightmare) rest.nightmare = noTurningPoint(rest.nightmare);
   return {...rest,...(gen?.why?{why:gen.why}:{}),...(d.status==="choosing"?{candidates:gen?.presented||[]}: {})};
 }
 

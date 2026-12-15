@@ -118,7 +118,8 @@ async function make(p, dreamId) {
     const nightmare = {
       title: n.title, premise: n.premise, rule: n.rule,
       scenes: (n.scenes || []).map(({ beat, text, image }) => ({ beat, text, image })),
-      turningPoint: n.turningPoint, reflectionQuestion: n.reflectionQuestion,
+      // 되감기 지점(turningPoint)은 저장하지도 보내지도 않는다 (2026-12-16 선명 결정: 기능을 없앰)
+      reflectionQuestion: n.reflectionQuestion,
     };
     // 그림이 다 나온 뒤에 배달한다. 실패한 장면은 그림 없이 간다.
     // Only approved pixels are saved or delivered; failed/unavailable reviews leave text-only scenes.

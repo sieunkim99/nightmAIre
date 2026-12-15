@@ -135,7 +135,7 @@ export async function completeFutures({input,ingredients={},exploration,selectio
   for(let round=0;round<=maxRevisions;round++){
     const revision=validation?json(validation.failures||[]):undefined;
     nightmare=await run.step("dream_director",director,P.dreamDirectorUser({...shared,previous:nightmare,revision})+"\nselected_candidate:\n"+json(selected)+"\nmapped_yair_definitions:\n"+json(riskDefs(riskMap)));
-    const validStructure=nightmare.selectedCandidateId===selected.id&&nightmare.selectedEndingNodeId===ending&&Array.isArray(nightmare.scenes)&&nightmare.scenes.length===5&&nightmare.scenes.every(s=>Array.isArray(s.nodeIds)&&s.nodeIds.every(id=>chosenIds.includes(id)))&&nightmare.turningPoint?.scene>=0&&nightmare.turningPoint?.scene<5;
+    const validStructure=nightmare.selectedCandidateId===selected.id&&nightmare.selectedEndingNodeId===ending&&Array.isArray(nightmare.scenes)&&nightmare.scenes.length===5&&nightmare.scenes.every(s=>Array.isArray(s.nodeIds)&&s.nodeIds.every(id=>chosenIds.includes(id)));
     validation=await run.step("validator",validator,P.validatorUser({...shared,nightmare})+"\nselected_candidate:\n"+json(selected)+"\ncreative_ingredients:\n"+json(ingredients)+"\ncomplete_wheel:\n"+json(full));
     if(validation.decision==="BLOCK")return done("blocked",{nightmare,validation,revisions:round});
     if(!validStructure&&validation.decision!=="RESELECT"){validation.decision="REVISE";validation.failures=[...(validation.failures||[]),{criterion:"selectionFidelity",module:"dream_director",instruction:"Preserve selected candidate, ending and valid scene node references."}];}
