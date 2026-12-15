@@ -10,6 +10,10 @@ export const BEAT_PALETTE = {
   cost: "dusty grey-green and faded ochre, the warmth draining out",
   climax: "deep cobalt and indigo with one point of white light",
   wake: "pale dawn pink and soft sky blue, thin morning light",
+  // 파이프라인(server/pipeline)의 5장면 박자 — 임시 색. 장면 수·그림 수가 정해지면 다시 고른다.
+  familiar: "dusky lavender and warm lamp-orange, like an ordinary evening at home",
+  distortion: "muted violet and sea-green with a little sour yellow, slightly off-balance",
+  consequence: "dusty grey-green and faded ochre, the warmth draining out",
 };
 
 export const STYLE = (scene) => `Style: a very simple, naive picture-book drawing, like a quiet 1970s children's book. Minimal detail: only the few objects the scene needs, the rest is open, softly tinted space. Thin wobbly ink outlines, flat chalky colored-pencil fill on soft paper with visible grain. Limited palette of two or three related hues plus milky white: ${BEAT_PALETTE[scene?.beat] || BEAT_PALETTE.rule}. The main character and the one key object glow softly in milky white, with a hazy halo of light like a lamp in fog. Soft focus, slightly blurred toward the edges. Simple round face with dot eyes. Gentle, lonely and a little uncanny, never scary.
@@ -22,13 +26,17 @@ const BEAT_MOOD = {
   cost: "Something is quietly missing. The warmth feels slightly wrong.",
   climax: "The decisive moment. Empty space, held breath, one strong contrast.",
   wake: "Early morning after waking. Pale dawn light, one leftover trace of the dream.",
+  familiar: "An ordinary, real-life moment. Cozy but a little lonely.",
+  distortion: "Familiar things behave slightly wrong. Quiet and off-balance.",
+  consequence: "Something is quietly missing. The warmth feels slightly wrong.",
 };
 
 export const DEFAULT_OUTFIT = "loose cream-white pajamas, short dark hair";
 
 export function hero(material, outfit = DEFAULT_OUTFIT) {
   const name = material?.nickname || "the child";
-  return `Main character: ${name}, a Korean 5th-grade child in ${outfit}. Keep them recognizable in every picture.`;
+  // material.who: 주인공 묘사 (연구용 생성에서는 이름을 넘기지 않고 나이대만 넘긴다)
+  return `Main character: ${name}, ${material?.who || "a Korean 5th-grade child"} in ${outfit}. Keep them recognizable in every picture.`;
 }
 
 export function scenePrompt({ scene, material, title, index, total, style = STYLE, outfit }) {

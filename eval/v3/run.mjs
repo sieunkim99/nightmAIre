@@ -40,7 +40,7 @@ async function pool(tasks, n) {
 const ENGINES = {
   async pipeline4(c) {
     const call = (system, user) => callJSON(model, system, user);
-    const r = await runPipeline({ input: c.input, ingredients: c.ingredients, call });
+    const r = await runPipeline({ input: c.input, ingredients: c.ingredients, call, autoSelect: true });
     return { status: r.status, output: r.nightmare || null, readable: nightmareText(r.nightmare), detail: r, usage: r.usage, ms: r.ms };
   },
   async current(c) {

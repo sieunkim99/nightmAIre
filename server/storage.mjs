@@ -21,6 +21,7 @@ const sb = useSupabase
   : null;
 
 export const storageMode = useSupabase ? "supabase" : "local";
+export const supabase = sb; // study.mjs(참여 가족)도 같은 클라이언트를 쓴다
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
 function appendLocal(row) {

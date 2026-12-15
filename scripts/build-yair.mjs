@@ -1,6 +1,7 @@
 // YAIR(Youth GenAI Risk) 분류표 CSV → server/pipeline/data/yair.json
 // 출처: Yu et al., "Understanding Generative AI Risks for Youth: A Taxonomy Based on Empirical Data" (arXiv 2502.16383)
-// 공개 시트(gid=0)를 CSV로 받은 뒤:  node scripts/build-yair.mjs <yair.csv>
+// 공식 공개 시트에서 직접 갱신: node scripts/build-yair.mjs
+// 로컬 CSV로 재현: node scripts/build-yair.mjs <yair.csv>
 // 대화 예시·레딧 인용 열은 민감한 원문이 많고 분류에 필요하지 않아 넣지 않는다.
 import fs from "node:fs";
 import path from "node:path";
@@ -26,15 +27,21 @@ function parseCsv(text) {
   return rows;
 }
 
+const SOURCE_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQUHPzz_M_zxMRlK6ZtcLFOU6e-6wqBUSn0ozmtYhI1dv6IE3q5WDK_OiqHKAmDaYi1HhQZejeOS19_/pub?gid=0&single=true&output=csv";
 const src = process.argv[2];
-if (!src) throw new Error("usage: node scripts/build-yair.mjs <yair.csv>");
-const [header, ...rows] = parseCsv(fs.readFileSync(src, "utf8"));
+const csv = src ? fs.readFileSync(src, "utf8") : await (async () => {
+  const response = await fetch(SOURCE_URL, { signal: AbortSignal.timeout(30000) });
+  if (!response.ok) throw new Error(`YAIR download failed: HTTP ${response.status}`);
+  return response.text();
+})();
+const [header, ...rows] = parseCsv(csv.replace(/^\uFEFF/, ""));
 const col = (name) => header.findIndex((h) => h.trim().toLowerCase().startsWith(name));
 const I = {
   high: col("high-level"), medium: col("medium-level"), low: col("low-level risk type"),
   def: col("low lvel risk definition") >= 0 ? col("low lvel risk definition") : col("low level risk definition"),
   incident: col("example (ai incident"), lit: col("prior literature"),
 };
+if (Object.values(I).some((i) => i < 0)) throw new Error("Unexpected YAIR CSV headers; snapshot unchanged");
 const clean = (s) => (s || "").trim().replace(/\s+/g, " ");
 const na = (s) => (!s || /^n\/?a$/i.test(s) ? "" : s);
 
@@ -57,7 +64,15 @@ const risks = rows
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const out = path.join(here, "..", "server", "pipeline", "data", "yair.json");
+// IDs are used by safety policies. Never silently remap them after a source update.
+const previous = JSON.parse(fs.readFileSync(out, "utf8")).risks;
+if (risks.length !== previous.length || risks.some((r, i) =>
+  !r.definition || r.id !== previous[i].id || r.name !== previous[i].name ||
+  r.high !== previous[i].high || r.medium !== previous[i].medium ||
+  r.definition !== previous[i].definition
+)) throw new Error("YAIR classification changed; review risk IDs and safety policy before updating");
 fs.writeFileSync(out, JSON.stringify({
+  sourceUrl: SOURCE_URL,
   source: "Yu et al., Understanding Generative AI Risks for Youth: A Taxonomy Based on Empirical Data (arXiv 2502.16383). Public sheet gid=0.",
   note: "Data in the source came from parents of 13-17-year-olds and young adults 18-25. Applying it to ages 10-14 is an extrapolation.",
   count: risks.length, risks,

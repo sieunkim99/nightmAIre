@@ -1,0 +1,83 @@
+/* 연구자 대시보드 (?admin) 전용 스타일. 이 파일은 대시보드를 열 때만 실린다 (참여자 앱에는 영향 없음).
+   - 컴포넌트: shadcn/ui (src/admin/ui, `npx shadcn add`로 받은 원본). 색은 아래 shadcn zinc 토큰만 쓴다.
+   - 글자: 원티드 Montage(github.com/wanteddev/montage-web, packages/theme typography)의 크기·줄 높이·자간. 글꼴은 Pretendard.
+   색 규칙: 중립(zinc) + destructive(빨강, 실패·만들지 않음) + warning(호박색, 연구자가 확인할 것) 세 가지뿐. 그 밖의 색은 쓰지 않는다. */
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+@import "tailwindcss" source("../admin");
+@import "tw-animate-css";
+
+/* 어두운 모드는 만들지 않았다. shadcn 컴포넌트의 dark: 규칙이 컴퓨터의 어두운 모드 설정에 따라 켜지지 않게 .dark 클래스가 있을 때만 켠다. */
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.141 0.005 285.823);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.141 0.005 285.823);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.141 0.005 285.823);
+  --primary: oklch(0.21 0.006 285.885);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.967 0.001 286.375);
+  --secondary-foreground: oklch(0.21 0.006 285.885);
+  --muted: oklch(0.967 0.001 286.375);
+  --muted-foreground: oklch(0.552 0.016 285.938);
+  --accent: oklch(0.967 0.001 286.375);
+  --accent-foreground: oklch(0.21 0.006 285.885);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.92 0.004 286.32);
+  --input: oklch(0.92 0.004 286.32);
+  --ring: oklch(0.705 0.015 286.067);
+  /* shadcn에 없는 토큰 하나만 더한다: 확인이 필요한 것 (Tailwind amber-700) */
+  --warning: oklch(0.555 0.163 48.998);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-warning: var(--warning);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+/* Montage 글자 단계. shadcn 컴포넌트가 쓰는 text-xs / text-sm / text-base도 Montage 값(자간 포함)으로 맞춘다. */
+@theme {
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  --text-xs: 0.75rem; --text-xs--line-height: 1rem; --text-xs--letter-spacing: 0.0252em; /* caption1 */
+  --text-label2: 0.8125rem; --text-label2--line-height: 1.125rem; --text-label2--letter-spacing: 0.0194em;
+  --text-sm: 0.875rem; --text-sm--line-height: 1.25rem; --text-sm--letter-spacing: 0.0145em; /* label1 */
+  --text-body2: 0.9375rem; --text-body2--line-height: 1.5rem; --text-body2--letter-spacing: 0.0096em; /* body2 reading */
+  --text-base: 1rem; --text-base--line-height: 1.625rem; --text-base--letter-spacing: 0.0057em; /* body1 reading */
+  --text-headline2: 1.0625rem; --text-headline2--line-height: 1.5rem; --text-headline2--letter-spacing: 0em;
+  --text-heading2: 1.25rem; --text-heading2--line-height: 1.75rem; --text-heading2--letter-spacing: -0.012em;
+  --text-title3: 1.5rem; --text-title3--line-height: 2rem; --text-title3--letter-spacing: -0.023em;
+  --text-title2: 1.75rem; --text-title2--line-height: 2.375rem; --text-title2--letter-spacing: -0.0236em;
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  html, body, #root { height: 100%; }
+  body { @apply bg-background font-sans text-sm text-foreground antialiased; word-break: keep-all; overflow-wrap: anywhere; }
+}
+
+/* index.html이 참여자 앱의 스플래시를 위해 깔아 둔 어두운 바탕을 대시보드에서는 되돌린다 (레이어 밖 규칙이라 여기서도 레이어 밖에 둔다) */
+html, body { background: var(--background); }
