@@ -6,6 +6,8 @@ services:
     name: nightmaire
     runtime: node
     plan: free
+    branch: main # main에 머지(푸시)되면
+    autoDeployTrigger: commit # 자동으로 다시 배포한다
     buildCommand: npm ci && npm run build
     startCommand: npm start
     envVars:
