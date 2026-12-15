@@ -1,32 +1,32 @@
-// Fictional, non-AI practice only. No participant input or API call.
-// Keep distinct from real study risks to reduce priming.
-export const PRACTICE_CONDITIONS = [
-  {id:"repeat",title:"밤마다 별을 만든다면",symbol:"☾"},
-  {id:"many",title:"여러 사람이 별을 만든다면",symbol:"✧"},
-];
+import {readFutureControls,TIME_HORIZONS} from "../../shared/futureControls.mjs";
+// Fictional everyday AI-use scene; no participant input, risk example or API call.
+// Observation and dream invention are explicitly separated.
 export const PRACTICE_PROPS = [
   {id:"key",title:"반짝이는 열쇠",symbol:"⚿",text:"반짝이는 열쇠가 별빛을 받아 빛났어."},
   {id:"hat",title:"별무늬 모자",symbol:"✦",text:"별무늬 모자 위에 작은 별 하나가 내려앉았어."},
   {id:"none",title:"재료 없이 만들기",symbol:"○",text:""},
 ];
-const FUTURES = {
-  repeat:[
-    {id:"garden",title:"별빛 정원",preview:"매일 만든 별들이 정원에 작은 길을 만들어요.",scene:"밤마다 종이별이 하나씩 놓이자, 정원에 별빛 길이 생겼어.",ending:"garden"},
-    {id:"cloud",title:"별 구름",preview:"별들이 하늘에 모여 커다란 구름이 돼요.",scene:"밤마다 만든 종이별이 위로 떠올라, 하늘에 커다란 별 구름이 생겼어.",ending:"cloud"},
-  ],
-  many:[
-    {id:"garden",title:"모두의 별빛 정원",preview:"여러 사람이 만든 별들이 모여 정원이 반짝여요.",scene:"사람들이 만든 여러 모양의 종이별이 모여 반짝이는 정원이 됐어.",ending:"garden"},
-    {id:"cloud",title:"하늘에 뜬 별 축제",preview:"여러 사람의 별들이 하늘에서 춤을 춰요.",scene:"사람들이 만든 종이별이 하늘에 떠올라 함께 빙글빙글 춤을 췄어.",ending:"cloud"},
-  ],
-  none:[
-    {id:"garden",title:"별빛 산책",preview:"종이별 하나가 정원으로 이어지는 길을 만들어요.",scene:"종이별 하나가 정원으로 이어지는 작은 별빛 길을 만들었어.",ending:"garden"},
-    {id:"cloud",title:"별의 여행",preview:"종이별 하나가 바람을 타고 하늘로 떠나요.",scene:"종이별 하나가 바람을 타고 하늘로 떠올랐어.",ending:"cloud"},
-  ]
-};
-export function practiceFutures(condition) {return FUTURES[condition] || FUTURES.none;}
-export function practiceScene(condition,futureId,propId){
-  const f=practiceFutures(condition).find(x=>x.id===futureId);
-  if(!f)return null;
+export const PRACTICE_DETAILS = [
+  {id:"paper",label:"눈에 들어온 것",observed:"책상 위에 파란 종이 한 장을 꺼냈어.",dream:"파란 종이별의 그림자가 벽에서 천천히 다른 모양으로 접혔어."},
+  {id:"reply",label:"AI와 주고받은 말",observed:"AI가 ‘종이를 반으로 접어 봐’라고 답했어.",dream:"종이별 속에서 ‘반으로 접어 봐’라는 말이 조그맣게 울렸어."},
+  {id:"action",label:"그 뒤 내가 한 일",observed:"접었던 종이를 다시 펼쳐 봤어.",dream:"종이별을 펼쳤는데, 접힌 자국 사이로 끝없는 밤하늘이 보였어."},
+];
+const castOf=(c)=>({self:"나는 혼자",close:"나는 상상 속 친구와",community:"나는 상상 속 마을 사람들과"}[c.socialScope]);
+const whenOf=(c)=>TIME_HORIZONS.find(x=>x.id===c.timeHorizon).label;
+const pickDetails=(ids)=>{const list=[].concat(ids??[]);return PRACTICE_DETAILS.filter(d=>list.includes(d.id));};
+// detailIds: one id, an array of ids, or nothing. Every captured piece appears in both source and dream.
+export function practiceLeverScene(controls,propId,detailIds){
+  if(!controls.timeHorizon||!controls.socialScope)return null;
+  const c=readFutureControls(controls);
+  const when=whenOf(c),cast=castOf(c);
   const prop=PRACTICE_PROPS.find(x=>x.id===propId)||PRACTICE_PROPS[2];
-  return {...f,prop:prop.id,text:[f.scene,prop.text].filter(Boolean).join(" ")};
+  const details=pickDetails(detailIds);
+  const dream=details.length?details.map(d=>d.dream).join(" "):"종이별의 그림자가 혼자 천천히 움직였어.";
+  return {source:details.length?details.map(d=>d.observed).join(" "):"AI에게 종이별 접는 법을 물었어.",captured:details.length,title:when+"의 종이별",ending:"garden",prop:prop.id,text:`${when}, ${cast} 종이별을 펼쳐 봤어. 그 별에 낮의 기억이 남아 있다면 어떨까? ${dream} ${prop.text} 이건 일어날 일이 정해진 게 아니라 내가 골라 본 상상이야.`};
+}
+// What the factory could make if the director captured nothing: same levers, but no piece of a real day, so it stays generic.
+export function practiceBlurScene(controls){
+  if(!controls.timeHorizon||!controls.socialScope)return null;
+  const c=readFutureControls(controls);
+  return {title:"누군가의 종이별",text:`${whenOf(c)}, 누군가가 어딘가에서 무언가를 펼쳐 봤어. 무슨 일이었는지는 아무도 몰라서, 꿈은 흐릿한 안개 속에서 아무 모양이나 그려 냈어.`};
 }

@@ -19,3 +19,41 @@ const scores=Object.fromEntries(VALIDATOR_CRITERIA.map(([k])=>[k,2]));
 test("validation pass requires all 12 scores",async()=>{const exploration=await exploreFutures({input,call:mock(fixture())});const r=await completeFutures({input,exploration,selection:{candidateId:"c1"},maxRevisions:0,call:mock([structuredClone(nightmare),{decision:"PASS",scores}])});assert.equal(r.status,"pass");assert.equal(r.stages.length,9);});
 test("BLOCK is never overwritten by a selection mismatch",async()=>{const exploration=await exploreFutures({input,call:mock(fixture())});const r=await completeFutures({input,exploration,selection:{candidateId:"c1"},maxRevisions:0,call:mock([{...nightmare,selectedCandidateId:"wrong"},{decision:"BLOCK",scores:{}}])});assert.equal(r.status,"blocked");});
 test("missing scores never pass",async()=>{const exploration=await exploreFutures({input,call:mock(fixture())});const r=await completeFutures({input,exploration,selection:{candidateId:"c1"},maxRevisions:0,call:mock([nightmare,{decision:"PASS",scores:{}}])});assert.equal(r.status,"needs_review");});
+
+const controls={timeHorizon:"soon",socialScope:"self"};
+function controlledFixture(){const f=fixture();for(const i of [1,2,3,6])f[i].futureControls=controls;return f;}
+test("controls constrain every architect round and screening, never the risk report",async()=>{
+ const replies=controlledFixture(), requests=[];
+ const exploration=await exploreFutures({input,ingredients:controls,call:async(system,user)=>{requests.push({system,user});return mock(replies)();}});
+ assert.deepEqual(exploration.futureControls,controls);
+ for(const i of [1,2,3,6]){assert.match(requests[i].system,/Within the next few days/);assert.match(requests[i].system,/Only the protagonist/);assert.deepEqual(JSON.parse(requests[i].user).futureControls,controls);}
+ assert.doesNotMatch(requests[0].system,/PARTICIPANT CREATIVE BOUNDARIES/);
+});
+test("architect cannot silently substitute a lever",async()=>{
+ const f=controlledFixture();f[1].futureControls={...controls,timeHorizon:"grown_up"};
+ await assert.rejects(exploreFutures({input,ingredients:controls,call:mock(f)}),/controls mismatch/);
+});
+test("saved exploration controls govern director and validator, mismatch cannot pass",async()=>{
+ const exploration=await exploreFutures({input,ingredients:controls,call:mock(controlledFixture())});
+ for(const echo of [controls,{...controls,socialScope:"community"},undefined]){
+ const replies=[{...nightmare,futureControls:echo},{decision:"PASS",scores}];
+ const r=await completeFutures({input,ingredients:{timeHorizon:"grown_up",socialScope:"community"},exploration,selection:{candidateId:"c1"},maxRevisions:0,call:async(system,user)=>{
+ assert.match(system,/Within the next few days/);assert.match(system,/Only the protagonist/);
+ assert.match(user,/"timeHorizon":\s*"soon"/);return mock(replies)();}});
+ assert.equal(r.status,echo===controls?"pass":"needs_review");
+ }
+});
+test("textual boundary violations flagged by validator are not delivered",async()=>{
+ const exploration=await exploreFutures({input,ingredients:controls,call:mock(controlledFixture())});
+ const r=await completeFutures({input,ingredients:controls,exploration,selection:{candidateId:"c1"},maxRevisions:0,call:mock([{...nightmare,futureControls:controls},{decision:"REVISE",scores:{...scores,selectionFidelity:0},failures:[{module:"dream_director",criterion:"selectionFidelity",instruction:"Remove crowd outside selected scope"}]}])});
+ assert.equal(r.status,"needs_review");
+});
+test("all lever combinations override only age scope defaults",async()=>{
+ for(const timeHorizon of ["soon","next_year","grown_up"])for(const socialScope of ["self","close","community"]){
+ const c={timeHorizon,socialScope}, f=fixture();for(const i of [1,2,3,6])f[i].futureControls=c;
+ let calls=0;
+ const r=await exploreFutures({input,ingredients:c,call:async(system,user)=>{
+ if(++calls===2){const p=JSON.parse(user).developmentalProfile;assert.match(p.language,/초등/);assert.match(p.fear,/위협/);assert.doesNotMatch(p.temporalScope,/먼 미래는 쓰지 않는다/);}
+ return mock(f)();}});assert.equal(r.status,"awaiting_selection");
+ }
+});

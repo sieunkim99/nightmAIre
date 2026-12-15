@@ -633,3 +633,59 @@ button.bk:active { transform: translateY(-6px) rotate(-2deg); }
 @keyframes director-in{from{opacity:.4;transform:translateY(5px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.director-content{animation:none}}
 @media(max-height:660px){.director-intro{gap:8px!important;padding:16px!important}.director-art{max-height:110px}.director-title{font-size:22px}.director-buddy svg{width:42px;height:42px}.director-content{gap:7px}}
+
+/* Shared discrete controls: native radios support keyboard and touch. */
+.future-levers{display:grid;gap:12px;width:100%;color:inherit}
+.future-levers fieldset{border:0;margin:0;padding:0;min-width:0}
+.future-levers legend{font-weight:700;margin-bottom:10px;font-size:15px}
+.lever-stops{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.lever-stops label{position:relative;cursor:pointer;min-width:0}
+.lever-stops input{position:absolute;opacity:0;width:1px;height:1px}
+.lever-stops span{display:flex;align-items:center;justify-content:center;text-align:center;min-height:48px;padding:5px;border:1px solid #ac99c8;border-radius:12px;font-size:13px;line-height:1.4;background:#302944;color:#f4e9db}
+.lever-stops input:checked+span{background:#e9d4a3;color:#302944;border-color:#fff1c8;box-shadow:inset 0 -4px #b99a66}
+.lever-stops input:focus-visible+span{outline:3px solid #fff;outline-offset:3px}
+.lever-stops input:disabled+span{opacity:.6;cursor:wait}
+.chat-input.levers-input,.wa.kb .chat-input.levers-input{height:auto;max-height:55%;overflow-y:auto;flex-shrink:1;min-height:180px}
+.levers-input p{margin:0;font-size:12px;line-height:1.5}
+.future-setting{padding:12px;border:1px solid #ac99c8;border-radius:12px}
+
+/* Director identity and noticing: a notebook, not a quiz or a reward. */
+.director-credit{display:grid;gap:6px;text-align:center;padding:16px;border-block:1px solid #c5ac7d;color:#e8d9f2;font-size:12px;line-height:1.6}
+.director-credit b{font-size:22px;color:#f6dda5;font-weight:400}
+.director-observations{display:grid;gap:8px}
+.director-capture{display:grid;gap:5px;text-align:left;border:1px solid #ad99c8;border-radius:12px;background:#302944;color:#f6eefb;padding:12px;font:inherit;cursor:pointer;line-height:1.5}
+.director-capture small{color:#d6c7e6;font-size:12px}
+.director-capture span{font-size:14px}
+.director-capture b{color:#f2d59b;font-size:12px;font-weight:400}
+.director-capture[aria-pressed=true]{border-color:#f5dca3;background:#514366;box-shadow:inset 3px 0 #f5dca3}
+.director-capture:focus-visible{outline:2px solid #fff1bd;outline-offset:3px}
+.director-mission{padding:18px 16px;background:#f8eed8;color:#40334c;border-radius:4px 14px 14px 4px;border-left:5px solid #c5a77d;line-height:1.7}
+.director-mission>span{font-size:12px;color:#705a72}
+.director-mission h2{font-size:18px;font-weight:400;margin:8px 0}
+.director-mission ul{padding-left:20px;margin:0;font-size:14px;display:grid;gap:8px}
+.director-mission,.director-capture,.director-note{word-break:keep-all;overflow-wrap:break-word}
+.preview-home{gap:18px;justify-content:center;overflow-y:auto;padding:28px 24px}
+.preview-home .wa-logo{font-size:40px;margin:0}
+.preview-home .wa-h{margin:0}
+.preview-home .director-link{text-align:center}
+.demo-banner{position:absolute;inset:0 0 auto;height:36px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;background:#ead6ac;color:#302944;font-size:11px;z-index:70}
+.demo-banner a{color:inherit;padding:8px;font-size:12px}
+.demo-session>.wa-screen,.demo-session .wa-screen{top:36px}
+.preview-home a.wa-btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box}
+/* 감독 온보딩: 몰입 요소 (부엉 말풍선, 수첩, 담기 전후 비교, 이유 카드) */
+.director-buddy{align-items:flex-start}
+.director-owl{margin:0;padding:8px 11px;border:1px solid #a699c4;border-radius:4px 14px 14px 14px;background:#ffffff12;font-size:13px;line-height:1.5;color:#f6eefb;word-break:keep-all;overflow-wrap:break-word}
+.director-owl small{display:block;font-size:11px;color:#f2d59b;margin-bottom:1px}
+.director-jobs{display:grid;gap:7px;padding:12px 13px;border-radius:15px;background:#ffffff0d;font-size:13px;line-height:1.5;word-break:keep-all}
+.director-jobs b{color:#f3d9a5}
+.director-jobs span{display:flex;gap:9px;align-items:flex-start}
+.director-jobs i{flex:none;width:20px;height:20px;border-radius:50%;background:#f0d49c;color:#2a2340;font-style:normal;font-size:12px;display:grid;place-items:center}
+.director-reel{display:grid;gap:3px;padding:10px 12px;border:1px solid #a699c4;border-radius:12px;background:#ffffff0d;font-size:12px;line-height:1.5;word-break:keep-all}
+.director-reel b{color:#f3d9a5;font-weight:400}
+.director-compare{display:grid;gap:10px}
+.director-story.dim{background:#d9d3df;color:#5a5262;border-color:#b2a9bd;filter:saturate(.2);opacity:.9}
+.director-story.dim h2{filter:blur(.6px)}
+.director-why{display:grid;gap:5px;padding:13px 14px;border-radius:15px;background:#f0d49c1f;border:1px solid #f0d49c99;font-size:13px;line-height:1.6;word-break:keep-all;overflow-wrap:break-word}
+.director-why b{color:#f6dda5;font-size:15px;font-weight:400}
+.director-capture[aria-pressed=true] b::before{content:"✓ "}
+.director-story,.director-jobs,.director-why,.director-owl{overflow-wrap:break-word}

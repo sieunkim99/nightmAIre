@@ -1,3 +1,4 @@
+import {readFutureControls} from "../shared/futureControls.mjs";
 // 참여 가족 (7일 가정 연구). 로그인 대신 연구자가 사람마다 개인 링크(/?c=코드)를 발급한다.
 //   family       { id, label, test, note, createdAt }
 //   participant  { id, familyId, role: "child"|"parent", code, name, age, band, relation(보호자만: 엄마·아빠 등), state, createdAt, updatedAt }
@@ -292,7 +293,7 @@ function newDream(d) {
     day: Math.max(1, Math.min(30, Number(d.day) || 1)),
     assistant: str(d.assistant, 20) || null,
     input: cleanAnswers(d.input),
-    ingredients: cleanAnswers(d.ingredients, 200),
+    ingredients: { ...cleanAnswers(d.ingredients, 200), ...readFutureControls(d.ingredients || {}) },
     photo: d.photo ? { attached: true, name: str(d.photo.name, 120) } : null,
     status: "brewing",
     sentAt: Number.isFinite(d.sentAt) ? d.sentAt : Date.now(),
@@ -378,7 +379,7 @@ export function publicView(p, mates = []) {
 // 왜 못 만들었는지는 참여자에게 세 갈래로만 알린다 (why): 다시 보낼 수 있음 / 오늘 한도 / 그 밖
 function publicDream(d) {
   const { gen, selection, selectionHistory, ...rest } = d;
-  return {...rest,...(gen?.why?{why:gen.why}:{}),...(d.status==="choosing"?{candidates:gen?.presented||[]}: {})};
+  return {...rest,...(gen?.why?{why:gen.why}:{}),...(d.status==="choosing"?{candidates:gen?.presented||[],demo:!!gen?.demoCandidates}: {})};
 }
 
 // Persist only a choice from the server-screened, actually presented list. Lock prevents double-submit.

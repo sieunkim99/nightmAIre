@@ -68,7 +68,7 @@ function Dream({ d, imgs }) {
         {g.error && <p className="text-label2 text-destructive">오류: {g.error}</p>}
 
         <Section title="재료 (참여자의 답)"><Defs rows={materials} /></Section>
-        {(g.presented?.length>0||d.selectionHistory?.length>0)&&<Section title="미래 탐색 및 선택"><Defs rows={[["가상 조건",(d.ingredients?.assumptions||[]).join(", ")],["직접 조건",d.ingredients?.whatIf||""],["제시 순서",(g.presentationHistory||[g.presented||[]]).map(list=>list.map(c=>c.title).join(" → ")).join("\n")],["선택 기록",(d.selectionHistory||[]).map(s=>s.skipped?"건너뜀":`${s.candidateId} · ${s.reason||"이유 없음"} · ${s.creativeIngredient||"재료 없음"}`).join("\n")]]}/></Section>}
+        {(g.presented?.length>0||d.selectionHistory?.length>0)&&<Section title="미래 탐색 및 선택"><Defs rows={[["미래 시점",d.ingredients?.timeHorizon||"미선택 (기존 기록)"],["등장 범위",d.ingredients?.socialScope||"미선택 (기존 기록)"],["가상 조건",(d.ingredients?.assumptions||[]).join(", ")],["직접 조건",d.ingredients?.whatIf||""],["제시 순서",(g.presentationHistory||[g.presented||[]]).map(list=>list.map(c=>c.title).join(" → ")).join("\n")],["선택 기록",(d.selectionHistory||[]).map(s=>s.skipped?"건너뜀":`${s.candidateId} · ${s.reason||"이유 없음"} · ${s.creativeIngredient||"재료 없음"}`).join("\n")]]}/></Section>}
 
         {g.validation?.failures?.length > 0 && (
           <Section title={`검증기 지적 (${g.validation.decision})`}>

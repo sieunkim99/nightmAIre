@@ -2,7 +2,8 @@
 //
 // runPipeline({ input, ingredients, call }) → { status, nightmare, validation, stages, usage, ms }
 //   input        10개 질문 답 + role("child"|"parent") + band("elem"|"middle")
-//   ingredients  { assumptions: ["repetition"|"diffusion"|"duration"|"reliance"], whatIf, secret, spooky }
+//   ingredients  { timeHorizon: "soon"|"next_year"|"grown_up", socialScope: "self"|"close"|"community", secret, spooky }
+//                Legacy/research callers may still supply assumptions and whatIf.
 //   call         (system, user) => Promise<{ json, usage, ms }>  — 모델 호출을 밖에서 주입 (서버·평가 공용)
 //   onStage      (stage, index) => void  — 단계가 끝날 때마다 호출 (화면에 실시간으로 보여주기용)
 //
