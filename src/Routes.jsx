@@ -6,6 +6,7 @@ import BookPreview from "./dev/BookPreview.jsx";
 import PipelineLab from "./lab/PipelineLab.jsx";
 import DemoHome from "./demo/DemoHome.jsx";
 import FilmingPreview from "./dev/FilmingPreview.jsx";
+import CopyPreview from "./dev/CopyPreview.jsx";
 import WebApp from "./webapp/WebApp.jsx";
 import "./styles.css";
 
@@ -15,6 +16,7 @@ export default function Routes({ q }) {
   if(q.has("c"))return <WebApp />;
   if(import.meta.env.DEV && q.has("book"))return <BookPreview />;
   if(import.meta.env.DEV && q.has("filming"))return <FilmingPreview q={q} />;
+  if(import.meta.env.DEV && q.has("copy"))return <CopyPreview />; // 화면에 나오는 글 한눈에 보기
   if(q.has("lab"))return <PipelineLab />;
   if(q.has("pilot"))return <App />;
   if(["child","parent"].includes(q.get("demo")))return <WebApp demoRole={q.get("demo")} />;

@@ -1006,3 +1006,120 @@ button.bk:active { transform: translateY(-6px) rotate(-2deg); }
 .director-notebook > * + * { border-top: 1.5px dashed rgba(255,255,255,.2); }
 .director-notebook b { color: var(--glow); font-weight: 400; }
 .director-notebook .todo { color: #c9c1e0; opacity: .75; }
+/* 대사 상자: 낱말 가운데에서 줄이 바뀌지 않게 */
+.dlg-line, .pick-say { word-break: keep-all; }
+/* ── 온보딩 이야기 7장 (2026-12-22) ── 제목 → 그림 → 한두 문장. 그림은 StoryArt.jsx */
+.director-content.story { gap: 22px; }
+.director-content.story .director-title { white-space: pre-line; }
+.story-art { display: block; width: 100%; max-width: 323px; height: auto; margin: 0 auto; overflow: visible; }
+.story-label { font-family: "NanumSquareRound", sans-serif; font-size: 12px; fill: #c9c1e0; opacity: .55; animation: story-dim .6s ease-out backwards; }
+.story-label.lit { fill: var(--glow); opacity: 1; animation: wa-fade .5s 1.5s ease-out backwards; }
+.story-star { animation: story-twinkle 3s ease-in-out infinite; }
+.story-moon { animation: story-rise 1.4s cubic-bezier(.2,.8,.3,1) backwards; }
+.story-studio { animation: wa-fade .8s .3s ease-out backwards; }
+.story-window { animation: story-dark .5s ease-out backwards; }
+.story-drain { transform-box: fill-box; transform-origin: 50% 100%; transform: scaleY(.06); animation: story-drain 1s ease-in backwards; }
+.story-spark { transform-box: fill-box; transform-origin: 50% 50%; opacity: 0; animation: story-fall 1.2s .3s cubic-bezier(.5,0,.8,.6) backwards; }
+.story-fill { transform-box: fill-box; transform-origin: 50% 100%; animation: story-rise-fill .9s 1.4s cubic-bezier(.2,.8,.3,1) backwards; }
+@keyframes story-twinkle { 50% { opacity: .25; } }
+@keyframes story-rise { from { transform: translateY(90px); opacity: 0; } }
+@keyframes story-dark { from { fill: rgba(255,255,255,.07); } }
+@keyframes story-drain { from { transform: scaleY(1); } }
+@keyframes story-dim { from { fill: #f3eefc; opacity: 1; } }
+@keyframes story-fall { from { transform: translateY(-40px) scale(.6); opacity: 0; } 25% { opacity: 1; } 85% { transform: translateY(74px) scale(1); opacity: 1; } to { transform: translateY(84px) scale(.3); opacity: 0; } }
+@keyframes story-rise-fill { from { transform: scaleY(0); } }
+.director-content.story .director-quote { animation: wa-in .3s ease-out; }
+.director-content.story.s7 .director-slate { margin: 4px auto 0; }
+@media (prefers-reduced-motion: reduce) { .story-label, .story-star, .story-moon, .story-studio, .story-window, .story-drain, .story-spark, .story-fill { animation: none; } }
+/* 6장은 담긴 것이 많아 작은 화면에서 비밀 약속이 단추에 가리지 않게 간격을 줄인다 */
+.director-content.story.s6 { gap: 12px; }
+.director-content.story.s6::before { max-height: 8px; }
+@media (max-height: 700px) { .director-content.story.s6 { gap: 8px; margin-top: 0; } .director-content.story.s6::before { display: none; } .director-content.story.s6 .director-title { font-size: 21px; } }
+/* 온보딩 제목이 한 글자씩 나온 뒤에 설명 글이 떠오른다 */
+.director-content.story .director-copy { transition: opacity .5s ease-out, transform .5s ease-out; }
+.director-content.story.typing .director-copy { opacity: 0; transform: translateY(6px); }
+.story-beam { animation: wa-fade .8s 2.3s ease-out backwards; }
+@media (prefers-reduced-motion: reduce) { .story-beam { animation: none; } .director-content.story .director-copy { transition: none; } }
+/* 1~3장은 글 전체가 제목 한 덩어리라 조금 작게, 줄 사이는 넉넉하게 */
+.director-content.story.s1 .director-title, .director-content.story.s2 .director-title, .director-content.story.s3 .director-title, .director-content.story.s4 .director-title { font-size: 19px; line-height: 1.65; text-wrap: pretty; }
+/* 4장 조감독 소개: 누르는 것이 아니라서 테두리 없는 줄로 */
+.director-cast { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.director-cast li { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1.5px dashed var(--night-line); animation: wa-in .4s ease-out backwards; }
+.director-cast li:nth-child(2) { animation-delay: .15s; } .director-cast li:nth-child(3) { animation-delay: .3s; }
+.director-cast li:last-child { border-bottom: 0; }
+.director-cast svg { flex: none; }
+.director-cast div { display: grid; gap: 3px; min-width: 0; }
+.director-cast b { font-family: "Gowun Dodum", sans-serif; font-weight: 400; font-size: 17px; }
+.director-cast small { margin-left: 8px; font-family: "NanumSquareRound", sans-serif; font-size: 12px; color: #c9c1e0; }
+.director-cast span { font-size: 14px; line-height: 1.5; word-break: keep-all; }
+@media (prefers-reduced-motion: reduce) { .director-cast li { animation: none; } }
+/* 온보딩 선택지: 둘 다 같은 무게의 단추(어느 쪽도 정답이 아니다) */
+.director-choices { display: grid; gap: 10px; }
+.director-choice { min-height: 52px; padding: 12px 18px; border: 1.5px solid var(--glow); border-radius: var(--wob, 18px); background: var(--night-fill); color: #f3eefc; font-family: "Gowun Dodum", sans-serif; font-size: 17px; text-align: center; word-break: keep-all; cursor: pointer; transition: transform .15s, background-color .2s; }
+.director-choice:hover { background: rgba(243,219,166,.16); }
+.director-choice:active { transform: scale(.97); background: rgba(243,219,166,.24); }
+.director-choice:focus-visible { outline: 2px solid var(--glow); outline-offset: 3px; }
+/* 작은 화면: 단추가 둘인 1~3장은 그림을 줄여 넘치지 않게 */
+@media (max-height: 700px) {
+  .director-content.story.s1, .director-content.story.s2, .director-content.story.s3 { gap: 12px; margin-top: 0; }
+  .director-content.story.s1::before, .director-content.story.s2::before, .director-content.story.s3::before { display: none; }
+  .director-content.story .story-art { max-height: 156px; }
+}
+/* 온보딩 10장(연습 촬영): 글은 모두 같은 크기 */
+.director-content.story .director-title { font-size: 19px; line-height: 1.65; text-wrap: pretty; }
+.director-content.story.s5 .director-slate { margin: 4px auto 0; }
+.director-content.story .director-notebook .new { color: var(--glow); animation: wa-in .5s .5s ease-out backwards; }
+/* 연습 결과물: 책장 한 장 */
+.director-page { display: grid; gap: 10px; padding: 20px 22px 24px; border: 1.5px solid var(--ink); border-radius: var(--wob, 18px); background: var(--paper); color: var(--ink); animation: wa-in .45s ease-out; }
+.director-page small { font-size: 12px; opacity: .65; }
+.director-page-text { margin: 0; font-family: "Gowun Dodum", sans-serif; font-size: 17px; line-height: 1.8; word-break: keep-all; }
+@media (prefers-reduced-motion: reduce) { .director-page, .director-content.story .director-notebook .new { animation: none; } }
+.story-label.day { fill: #f3eefc; opacity: .9; font-size: 11.5px; animation: wa-fade .5s ease-out backwards; }
+@media (prefers-reduced-motion: reduce) { .story-label.day { animation: none; } }
+/* 선택지는 글이 다 나온 뒤에 떠오른다(자리는 미리 잡아 둔다) */
+.director-choices { transition: opacity .4s ease-out, transform .4s ease-out; }
+.director-choices.waiting { opacity: 0; transform: translateY(8px); visibility: hidden; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .director-choices { transition: none; } }
+/* 단추 뒤 받침 색을 없앤다: 단추가 둘이라 받침이 높아지면서 배경과 색이 어긋나 흰 상자처럼 보였다 */
+.director-intro .director-actions { background: none; }
+@media (max-height: 700px) { .director-content.story.s4 { gap: 12px; margin-top: 0; } .director-content.story.s4::before { display: none; } .director-cast li { padding: 8px 0; } }
+.story-book { animation: story-shelve .9s .6s cubic-bezier(.3,1.3,.5,1) backwards; }
+@keyframes story-shelve { from { transform: translateY(-70px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .story-book { animation: none; } }
+@media (max-height: 700px) { .director-content.story.s8 { gap: 12px; margin-top: 0; } .director-content.story.s8::before { display: none; } }
+/* 6장 조감독 고르기: 글이 다 나온 뒤에 카드가 떠오른다. 누르면 바로 넘어간다 */
+.director-picks { transition: opacity .4s ease-out, transform .4s ease-out; }
+.director-picks.waiting { opacity: 0; transform: translateY(8px); visibility: hidden; pointer-events: none; }
+.director-content.story .director-buddy span { font-size: 13px; color: #c9c1e0; }
+@media (prefers-reduced-motion: reduce) { .director-picks { transition: none; } }
+/* 6장은 이제 조감독 고르기라 예전 6장(수첩)용 좁은 간격을 되돌린다 */
+.director-content.story.s6 { gap: 22px; }
+@media (max-height: 700px) { .director-content.story.s6 { gap: 18px; } .director-content.story.s6 .director-title { font-size: 19px; } }
+/* 온보딩 10장(조감독 소개를 고르기에 합친 뒤): 번호가 바뀐 장의 간격 */
+.director-content.story.s4 .director-slate { margin: 4px auto 0; }
+.director-pickwrap { display: grid; gap: 14px; transition: opacity .4s ease-out, transform .4s ease-out; }
+.director-pickwrap.waiting { opacity: 0; transform: translateY(8px); visibility: hidden; pointer-events: none; }
+.director-content.story.s5 { gap: 16px; }
+@media (max-height: 700px) { .director-content.story.s5, .director-content.story.s7 { gap: 12px; margin-top: 0; } .director-content.story.s5::before, .director-content.story.s7::before { display: none; } }
+@media (prefers-reduced-motion: reduce) { .director-pickwrap { transition: none; } }
+@media (max-height: 700px) { .director-pickwrap { gap: 8px; } .director-pickwrap .pick-card svg { width: 46px; height: 46px; } .director-pickwrap .pick-info { padding-block: 10px; } }
+@media (max-height: 700px) { .director-content.story.s5 .director-title { font-size: 17px; line-height: 1.55; } .director-pickwrap .pick-card { padding-block: 8px; } .director-pickwrap .pick-about { margin: 0; } .director-pickwrap .pick-info { gap: 6px; } }
+/* 홈: 온보딩 다시 보기 단추. 날짜 표시(누를 수 없는 것)와 헷갈리지 않게 아이콘과 노란 테두리를 준다 */
+.home-replay { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 13px; border: 1.5px solid var(--glow); border-radius: 999px; background: rgba(243,219,166,.12); color: var(--glow); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; transition: transform .15s, background-color .2s; }
+.home-replay:hover { background: rgba(243,219,166,.22); }
+.home-replay:active { transform: scale(.97); }
+.home-replay:focus-visible { outline: 2px solid var(--glow); outline-offset: 3px; }
+/* 홈: 온보딩 다시 보기(물음표). 소리 단추 바로 왼쪽, 같은 크기 */
+.snd.home-help { right: 54px; cursor: pointer; }
+.snd.home-help:focus-visible, .snd:focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
+/* 홈: 오늘 빈 칸. 책이 놓일 자리를 책 모양 점선으로 선반 위에 세운다 */
+.shelf.today .shelf-empty { height: auto; margin: 0; padding: 6px 22px 0; border: 0; border-radius: 0; background: none; justify-content: flex-start; align-items: flex-end; gap: 14px; }
+.shelf-slot { flex: none; width: 84px; aspect-ratio: 3 / 4; border: 1.5px dashed rgba(243,219,166,.75); border-bottom-style: solid; border-radius: 5px 9px 9px 5px; background: rgba(243,219,166,.08); }
+.shelf.today .shelf-empty span { align-self: center; font-size: 13px; line-height: 1.5; color: #fff1cf; word-break: keep-all; }
+/* 물음표 단추는 홈 머리 안에 있어서, 데모 띠만큼 내리는 규칙(.demo-session .snd)을 받지 않게 한다 */
+.demo-session .snd.home-help, .snd.home-help { top: 10px; }
+.wa.kb .snd.home-help { top: 4px; right: 48px; }
+.home-meta { padding-right: 86px; }
+/* 홈: 튜토리얼 단추. 물음표와 이름을 함께. 소리 단추와 같은 높이의 알약 */
+.snd.home-help { width: auto; display: inline-flex; align-items: center; gap: 5px; padding: 0 13px 0 10px; border-radius: 999px; font: inherit; font-size: 12.5px; white-space: nowrap; }
+.home-meta { padding-right: 150px; }
