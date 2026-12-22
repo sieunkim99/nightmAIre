@@ -1,102 +1,85 @@
-import FutureLevers from "./FutureLevers.jsx";
-import Slate from "./Slate.jsx";
+// 처음 한 번 보는 안내(온보딩). 아이와 보호자가 같은 이야기를 본다. "본 적 있음" 표시만 부모 컴포넌트가 저장하고, 여기서 고른 것은 어디에도 보내지 않는다.
+// 순서: 밤의 악몽 제작소 → 악몽은 하루로 만든다 → 제작소는 AI를 모른다, 그래서 너를 감독으로 → 연습 촬영(시작 → 조감독 소개와 고르기 → 조감독 질문에 고르기 → 수첩 → 미래 고르기 → 결과물) → 찍은 악몽은 책이 되어 책장에, 홈으로.
+// 처음 볼 때는 건너뛸 수 없다(다시 볼 때만 닫기가 나온다). 1~3장은 단추 둘 중 하나를 고르고, 고른 것에 따라 다음 장의 첫 문장이 달라진다.
+// 규칙: 한 장에 하나만 알려 준다. 글은 전부 copy.js의 onboarding에 있다.
 import React,{useEffect,useRef,useState} from "react";
-import {ASSISTANTS} from "./script.js";
+import Slate from "./Slate.jsx";
+import {NightStudio,DayJars,NewIngredient,BookShelf} from "./StoryArt.jsx";
+import {ASSISTANTS,scriptFor} from "./script.js";
+import {COPY} from "./copy.js";
+import {pickText,rich} from "./text.jsx";
 
-// A local, optional rehearsal of the real flow. Only the parent component records a "seen" flag; nothing here is sent anywhere.
-// Order: what a nightmare is -> everyday things become nightmares -> our material is AI use -> what you will actually do
-// (pick an assistant, answer questions into a notebook, set the two future levers) -> start.
-// Design rule: one idea per screen, a few words, and something to tap.
-const STEPS=["악몽","감독","일상 소재","AI 재료","원본 필름","수첩","조감독","질문","레버","시작"];
-const TITLES=["평소에 악몽 꿔 봤어?",null,"평범한 게 악몽이 된 적 있어?","일상 속 AI가 재료가 돼","오늘의 원본 필름: AI한테 한 일","조감독과 이야기하며 수첩에 적어","조감독을 골라 줘","조감독이 질문해 줘","시대와 출연진을 정해 봐","이제 진짜 촬영 시작"];
-const BUTTONS=["다음","촬영장 입장!","다음","다음","다음 컷","다음 컷","이 조감독으로","다음","이 설정으로","슬레이트 치기 · 시작"];
-const DREAM_FREQ=["응, 자주 꿔","가끔 꿔","잘 기억 안 나"];
-// 고르면 조감독이 한마디 대답한다(눌렀다는 게 느껴지게). 세 번째는 원래 안내 상자에 있던 말.
-const FREQ_REPLY=["자주 꾸는구나.","가끔 꾸는구나.","괜찮아, 기억 안 나도!"];
-const EVERYDAY=[["시험 보기 전날","시험지가 끝없이 나오는 꿈"],["양치하는 평범한 아침","이가 하나씩 빠지는 꿈"],["교실에서 발표하던 날","내 목소리만 안 나오는 꿈"]];
-const AI_EXAMPLES=[["AI한테 숙제 답을 물어본 날","AI가 답을 다 써 주는 으스스한 꿈"],["AI랑 심심해서 수다 떤 날","AI가 내 말투를 따라 하는 꿈"],["엄마가 AI로 길을 찾는 걸 본 날","화면이 길을 알려 주는 꿈"]];
-const SOURCES=[["내가 한 일","AI한테 숙제 물어보기"],["주변에서 본 일","친구가 AI한테 그림 만들어 달라 하는 걸 봤어"],["걱정됐던 일","AI가 나보다 더 잘 알면 어쩌지 싶었어"]];
-const TODO=["조감독 고르기","질문에 대답하기 (넘어가기 OK)","시대·출연진 레버 맞추기","완성된 악몽 동화책 읽기","읽고 느낀 점 말하기"];
+const O=COPY.onboarding;
+const STEPS=O.steps;
+const TYPE_MS=45; // 제목 글자 하나가 나오는 간격
 
-function Promise({short=false}){
-  return <div className="director-promise"><svg width="22" height="24" viewBox="0 0 22 24" aria-hidden="true"><rect x="3" y="10" width="16" height="13" rx="3" fill="#f4d47c"/><path d="M6 10V7a5 5 0 0110 0v3" stroke="#f4d47c" strokeWidth="2.5" fill="none"/></svg>
-    <p><b>비밀 약속</b>{short?<>수첩 내용은 부모님께 비밀이야. 부모님과 같이 보는 건 다 만든 <b>악몽 동화책</b>뿐이야.</>:<>수첩에 적은 내용은 <b>부모님께 비밀이야. 전달되지 않아</b>. 부모님과 같이 보는 건 다 만든 <b>악몽 동화책</b>뿐이야. 그러니까 있었던 일을 솔직하게 써도 괜찮아.</>}</p></div>;
+// 그림책처럼 글이 한 글자씩 나온다. 자리는 처음부터 다 잡아 두어 줄이 밀리지 않는다. 누르면 바로 다 나온다.
+function Typed({text,tag:Tag="h1",className="director-title",headingRef,onDone}){
+  const [n,setN]=useState(0);
+  const finish=()=>{setN(text.length);onDone?.();};
+  useEffect(()=>{
+    if(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches){finish();return;}
+    let k=0,timer;
+    const step=()=>{k+=1;setN(c=>Math.max(c,k));if(k>=text.length)return onDone?.();const ch=text[k-1];timer=setTimeout(step,/[,.?!\n]/.test(ch)?300:TYPE_MS);};
+    timer=setTimeout(step,350);
+    return()=>clearTimeout(timer);
+  },[]);
+  return <Tag ref={headingRef} tabIndex={headingRef?-1:undefined} className={className} aria-label={text.replaceAll("\n"," ")} onClick={finish}><span aria-hidden="true">{text.slice(0,n)}</span><span className="untyped" aria-hidden="true">{text.slice(n)}</span></Tag>;
 }
-const Pairs=({rows})=><div className="director-pairs">{rows.map(([a,b])=><div key={a}><span>{a}</span><i aria-hidden="true">→</i><span className="on">{b}</span></div>)}</div>;
 
-export default function DirectorOnboarding({name,onExit,onStart,renderBuddy}){
-  const [step,setStep]=useState(0),[controls,setControls]=useState({timeHorizon:"next_year",socialScope:"close"}),[freq,setFreq]=useState(null),[sawIt,setSawIt]=useState(null);
-  const [sources,setSources]=useState([]),[buddy,setBuddy]=useState("owl");
+export default function DirectorOnboarding({role,canExit,onExit,onStart,renderBuddy}){
+  const p=role==="parent";
+  const T=(entry,...args)=>pickText(entry,p,...args);
+  const [step,setStep]=useState(0),[typed,setTyped]=useState(-1),[picks,setPicks]=useState({}),[buddy,setBuddy]=useState(null); // typed: 제목이 다 나온 장 · picks: 장마다 고른 단추(0부터). 저장하지 않는다
   const heading=useRef(null),scroll=useRef(null);
   useEffect(()=>{scroll.current?.scrollTo({top:0});heading.current?.focus({preventScroll:true});},[step]);
   const last=STEPS.length-1;
-  // 묻는 장(1장, 3장)은 답을 골라야 다음으로 간다. 건너뛰기는 언제나 된다.
-  const needsPick=(step===0&&!freq)||(step===2&&!sawIt);
   const next=()=>setStep(s=>Math.min(last,s+1));
   const back=()=>setStep(s=>Math.max(0,s-1));
-  const toggle=(arr,set,id)=>set(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]);
-  const chosen=ASSISTANTS.find(a=>a.id===buddy)||ASSISTANTS[0];
-  const title=step===1?(name?name+" 감독, 촬영장에 어서 와":"촬영장에 어서 와"):TITLES[step];
-  return <section ref={scroll} className="wa-screen wa-night director-intro" aria-label="악몽 감독 연습">
-    <header className="director-top"><span className="director-kicker">악몽 프로덕션 · 촬영 준비</span><span className="director-count" aria-label={'단계 '+(step+1)+' / '+STEPS.length}>{step+1} / {STEPS.length}</span></header>
+  const start=()=>onStart(); // 마지막 장: 홈으로 간다
+  const S=O["s"+(step+1)];
+  const asker=ASSISTANTS.find(a=>a.id===buddy)||null; // 5장에서 고른, 연습 촬영을 돕는 조감독
+  // 제목: 앞 장에서 고른 단추에 따라 첫 문장이 달라지는 장(lead), 조감독이 묻는 장(6장: 대본의 실제 질문을 고른 조감독 말투로), 그 밖(title)
+  const title=step===5?"“"+(p?S.parentTic[asker?.id]||"":"")+scriptFor(role,asker?.id).find(q=>q.key==="motivation").say[0]+"”":S.lead?T(S.lead)[picks[step-1]||0]+"\n"+T(S.body):T(S.title);
+  const choices=S.choices?T(S.choices):null;
+  const choose=(k)=>{setPicks(v=>({...v,[step]:k}));next();};
+  const why=picks[5]||0,when=picks[7]||0; // 연습 촬영에서 고른 이유와 미래
+  const button=step===4?(asker?S.go(asker.with):T(COPY.pick.goEmpty)):S.button?T(S.button):O.next;
+  return <section ref={scroll} className="wa-screen wa-night director-intro" aria-label={O.label}>
+    <header className="director-top"><span className="director-kicker">{O.kicker}</span><span className="director-count" aria-label={O.stepLabel(step+1,STEPS.length)}>{step+1} / {STEPS.length}</span></header>
     <div className="director-progress" aria-hidden="true">{STEPS.map((s,i)=><span key={s} className={i<=step?"done":""}/>)}</div>
-    <div className="director-content" key={step}>
-      <div className="director-buddy">{renderBuddy?.(step>=6?buddy:"owl",54)}<div className="director-say"><small>조감독 {step>=6?chosen.name:"부엉"}</small><h1 ref={heading} tabIndex={-1} className="director-title">{title}</h1></div></div>
-      {step===0&&<>
-        <p className="director-copy">악몽은 자는 동안 꾸는 <b>무서운 꿈</b>이야. 쫓기거나, 떨어지거나, 이상한 일이 생기기도 해.</p>
-        <div className="director-chips" role="group" aria-label="악몽을 꿔 본 적">{DREAM_FREQ.map(x=><button key={x} type="button" className="director-chip" aria-pressed={freq===x} onClick={()=>setFreq(x)}>{x}</button>)}</div>
-        {freq&&<p className="director-reply" key={freq} aria-live="polite">{FREQ_REPLY[DREAM_FREQ.indexOf(freq)]}</p>}
-      </>}
-      {step===1&&<>
-        <Slate number={1} width={176} className="director-slate"/>
-        <p className="director-copy">여기는 <b>악몽 프로덕션</b>. 아이들의 AI 쓴 하루를 필름 삼아 으스스한 악몽 영화를 찍는 촬영장이야.<br/><b>감독은 바로 너</b>. 재료를 잘 모을수록 최고의 악몽이 나와.</p>
-      </>}
-      {step===2&&<>
-        <p className="director-copy">꿈은 일어났던 일, 보고 들은 것이 섞여서 만들어져. <b>평범한 일</b>이 이상하게 바뀌어서 악몽이 되기도 해.</p>
-        <Pairs rows={EVERYDAY}/>
-        <div className="director-chips" role="group" aria-label="비슷한 적 있는지">{["나도 비슷한 적 있어","잘 모르겠어"].map(x=><button key={x} type="button" className="director-chip" aria-pressed={sawIt===x} onClick={()=>setSawIt(x)}>{x}</button>)}</div>
-      </>}
-      {step===3&&<>
-        <p className="director-copy">앞에서 본 것처럼 평범한 하루가 악몽이 돼. 그럼 우리 악몽의 재료는?</p>
-        <Pairs rows={AI_EXAMPLES}/>
-        <div className="director-banner"><b>우리의 재료는 AI야!</b><span>AI를 쓴 평범한 하루를 있는 그대로 적을수록 진짜 같은 악몽이 나와.</span></div>
-      </>}
-      {step===4&&<>
-        <div className="director-chat" aria-label="AI와 나눈 대화 예시"><span className="me">종이별 접는 법 알려 줘</span><span className="ai">종이를 반으로 접어 봐</span></div>
-        <p className="director-copy">AI를 쓴 <b>그때 상황</b>이 원본 필름이야. <b>내가 겪은 일만이 아니야.</b> 걱정됐던 일, 주변에서 본 일도 다 돼!</p>
-        <div className="director-sources" role="group" aria-label="AI 사용 사례의 종류">{SOURCES.map(([k,t])=><button key={k} type="button" aria-pressed={sources.includes(k)} onClick={()=>toggle(sources,setSources,k)}><small>{k}</small>{t}</button>)}</div>
-        <p className="director-small">누구랑·언제·왜였는지까지 담으면 더 좋은 촬영 소재야!</p>
-      </>}
-      {step===5&&<>
-        <div className="director-chat" aria-label="조감독과의 대화 예시"><span className="ai">왜 AI한테 물어봤어?</span><span className="me">종이별을 갖고 싶어서였어</span></div>
-        <div className="director-notebook"><b>내 재료 수첩</b><span>· 상황: AI한테 종이별 접는 법을 물어봤어</span><span>· 이유: 종이별을 갖고 싶어서</span><span className="todo">· 기분: (다음 질문에서 적어요)</span></div>
-        <p className="director-copy">조감독과 이야기하면 <b>수첩에 메모</b>가 쌓여. 그 메모로 네 악몽이 만들어져.</p>
-        <Promise/>
-      </>}
+    <div className={"director-content story s"+(step+1)+(typed===step?"":" typing")} key={step}>
+      <Typed text={title} headingRef={heading} onDone={()=>setTyped(step)}/>
+      {step===0&&<NightStudio label={S.art}/>}
+      {step===1&&<DayJars label={S.art} names={S.jars}/>}
+      {step===2&&<NewIngredient label={S.art} name={T(S.jar)}/>}
+      {step===3&&<Slate number={1} width={140} className="director-slate"/>}
+      {step===4&&<div className={"director-pickwrap"+(typed===step?"":" waiting")}>
+        <div className="pick">{ASSISTANTS.map(x=><button key={x.id} type="button" data-sfx={`pick-${x.id}`} aria-pressed={buddy===x.id} className={`pick-card ${buddy===x.id?"on":""}`} onClick={()=>setBuddy(x.id)} style={{"--c":x.color}}>{renderBuddy?.(x.id,64,buddy!==x.id)}<b>{x.name}</b><span>{x.kind}</span></button>)}</div>
+        {asker?<div className="pick-info" key={asker.id} style={{"--c":asker.color}}>
+          <div className="pick-say">“{asker.line[p?1:0]}”</div>
+          <div className="pick-tags">{asker.tags.map(t=><span key={t}>{t}</span>)}</div>
+          <p className="pick-about">{asker.about[p?1:0]}</p>
+        </div>:<p className="pick-hint">{T(COPY.pick.hint)}</p>}
+      </div>}
+      {step===5&&asker&&<div className="director-buddy">{renderBuddy?.(asker.id,52)}<span>{S.asker(asker.name)}</span></div>}
       {step===6&&<>
-        <div className="director-picks" role="group" aria-label="조감독 고르기">{ASSISTANTS.map(a=><button key={a.id} type="button" aria-pressed={buddy===a.id} onClick={()=>setBuddy(a.id)}>{renderBuddy?.(a.id,56)}<b>{a.name}</b><small>{a.kind}</small></button>)}</div>
-        <p className="director-quote" aria-live="polite">“{chosen.line}”</p>
-        <p className="director-copy">조감독이 네 이야기를 물어보고 받아 적어 줘. 꿈을 만들 때마다 다른 조감독으로 바꿀 수 있어.</p>
+        <div className="director-notebook"><b>{S.notebookTitle}</b><span>{T(S.did)}</span><span className="new">{S.why[why]}</span></div>
+        <div className="director-promise"><svg width="22" height="24" viewBox="0 0 22 24" aria-hidden="true"><rect x="3" y="10" width="16" height="13" rx="3" fill="#f3dba6"/><path d="M6 10V7a5 5 0 0110 0v3" stroke="#f3dba6" strokeWidth="2.5" fill="none"/></svg>
+        <p><b>{S.promiseTitle}</b>{rich(T(S.promise))}</p></div>
       </>}
-      {step===7&&<>
-        <div className="director-dialog">오늘 AI를 쓰거나, 누가 쓰는 걸 본 적 있어?<br/>어떤 상황이었는지 들려줘.</div>
-        <div className="director-answer">AI한테 종이별 접는 법을 물어봤어.</div>
-        <div className="director-chips fixed" aria-label="대답하는 방법"><span>글로 대답하기</span><span>카드 고르기</span><span>사진 붙이기 / 없어</span></div>
-        <p className="director-copy">질문은 13개야. 하나씩 대답하면 돼. 비밀 재료로 꿈에 데려갈 물건도 하나 골라. <b>모르겠으면 넘어가기!</b></p>
-        <Promise short/>
-      </>}
-      {step===8&&<>
-        <FutureLevers value={controls} onChange={setControls}/>
-        <p className="director-small">질문이 끝나면 나와. 미래를 맞히는 게 아니라 상상할 범위야.</p>
-      </>}
-      {step===9&&<>
-        <ol className="director-asks" aria-label="오늘 할 일">{TODO.map((t,i)=><li key={t}><i aria-hidden="true">{i+1}</i>{t}</li>)}</ol>
-        <Promise short/>
-      </>}
+      {step===7&&<div className="director-notebook"><b>{O.s7.notebookTitle}</b><span>{T(O.s7.did)}</span><span>{O.s7.why[why]}</span></div>}
+      {step===8&&typed===step&&<div className="director-page">
+        <small>{S.label(O.s8.choices[when])}</small>
+        <Typed tag="p" className="director-page-text" text={T(S.results)[why][when]}/>
+      </div>}
+      {step===8&&<p className="director-copy">{T(S.note)}</p>}
+      {step===9&&<BookShelf label={S.art}/>}
     </div>
     <footer className="director-actions">
-      <button className="wa-btn glow full" disabled={needsPick} onClick={step<last?next:onStart}>{BUTTONS[step]}</button>
-      <div className="director-nav">{step>0?<button className="director-link" onClick={back}>이전</button>:<span/>}<button className="director-link" onClick={onExit}>{step===last?"꿈 목록으로":"건너뛰기"}</button></div>
+      {choices?<div className={"director-choices"+(typed===step?"":" waiting")} role="group" aria-label={O.choicesLabel}>{choices.map((c,k)=><button key={c} type="button" className="director-choice" onClick={()=>choose(k)}>{c}</button>)}</div>
+        :<button className="wa-btn glow full" disabled={step===4&&!asker} onClick={step<last?next:start}>{button}</button>}
+      <div className="director-nav">{step>0?<button className="director-link" onClick={back}>{O.prev}</button>:<span/>}{canExit?<button className="director-link" onClick={onExit}>{O.close}</button>:<span/>}</div>
     </footer>
   </section>;
 }
