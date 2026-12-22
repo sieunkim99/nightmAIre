@@ -5,6 +5,7 @@ import App from "./App.jsx";
 import BookPreview from "./dev/BookPreview.jsx";
 import PipelineLab from "./lab/PipelineLab.jsx";
 import DemoHome from "./demo/DemoHome.jsx";
+import FilmingPreview from "./dev/FilmingPreview.jsx";
 import WebApp from "./webapp/WebApp.jsx";
 import "./styles.css";
 
@@ -13,6 +14,7 @@ export default function Routes({ q }) {
   // Explicit participant links always win, even if a demo query is also present.
   if(q.has("c"))return <WebApp />;
   if(import.meta.env.DEV && q.has("book"))return <BookPreview />;
+  if(import.meta.env.DEV && q.has("filming"))return <FilmingPreview q={q} />;
   if(q.has("lab"))return <PipelineLab />;
   if(q.has("pilot"))return <App />;
   if(["child","parent"].includes(q.get("demo")))return <WebApp demoRole={q.get("demo")} />;
