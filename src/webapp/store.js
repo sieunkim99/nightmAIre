@@ -24,7 +24,7 @@ export function mergeDreams(local = [], server = []) {
     const s = server.find((x) => x.id === d.id);
     if (!s) return d;
     const keepMine = d.status === "shelved" && s.status === "arrived";
-    return { ...s, whatIf: d.whatIf || s.whatIf, status: keepMine ? "shelved" : s.status };
+    return { ...s, whatIf: d.whatIf || s.whatIf, ...(d.picked || s.picked ? { picked: true } : {}), status: keepMine ? "shelved" : s.status };
   });
   for (const s of server) if (!local.some((d) => d.id === s.id)) out.push(s);
   return out;

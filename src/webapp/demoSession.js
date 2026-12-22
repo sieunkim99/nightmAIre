@@ -5,7 +5,7 @@ export function createDemoSession(role, examples) {
   if(!["child","parent"].includes(role))throw new Error("Invalid demo role");
   const pool=examples.filter(d=>role==="parent"?d.role==="parent":d.role!=="parent").slice(0,3);
   let state={startedAt:Date.now(),directorIntroSeen:false,dreams:[]};
-  const view=()=>structuredClone({role,name:role==="child"?"미리보기":"보호자",band:role==="child"?"concrete":"parent",state,family:{mates:[]}});
+  const view=()=>structuredClone({role,name:"",band:role==="child"?"concrete":"parent",state,family:{mates:[]}});
   function advance(d){
     if(d.status!=="brewing")return d;
     return {...d,status:"choosing",demo:true,candidates:pool.map(n=>({id:n.id,title:n.title,preview:"예시 꿈 · "+n.premise}))};

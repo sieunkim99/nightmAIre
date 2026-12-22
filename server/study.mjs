@@ -440,7 +440,7 @@ function publicDream(d) {
   const { gen, selection, selectionHistory, ...rest } = d;
   if (rest.nightmare) rest.nightmare = noTurningPoint(rest.nightmare);
   if (rest.nightmare) rest.nightmare = noTurningPoint(rest.nightmare);
-  return {...rest,...(gen?.why?{why:gen.why}:{}),...(d.status==="choosing"?{candidates:gen?.presented||[],demo:!!gen?.demoCandidates}: {})};
+  return {...rest,...(gen?.why?{why:gen.why}:{}),...(selection&&!selection.skipped?{picked:true}:{}),...(d.status==="choosing"?{candidates:gen?.presented||[],demo:!!gen?.demoCandidates}: {})};
 }
 
 // Persist only a choice from the server-screened, actually presented list. Lock prevents double-submit.

@@ -12,6 +12,7 @@ import { takeCode, forgetCode, fetchMe, saveSoon, retryDream, selectFuture, read
 import { sfx, ambient, unlock, isMuted, setMuted, onMuted } from "./sound.js";
 import QuestionArt from "./QuestionArt.jsx";
 import DirectorOnboarding from "./DirectorOnboarding.jsx";
+import Filming from "./Filming.jsx";
 import "./webapp.css";
 
 // 들어오는 길은 하나: 연구팀이 준 개인 링크(/?c=코드). 기록은 서버에 저장된다. 링크 없이 열면 안내만 보인다.
@@ -380,8 +381,8 @@ function Studio({ profile, initial, mates: mates0, sync, retry, choose, readPhot
     const k = dreams.findIndex((d) => d.id === openId);
     const d = dreams[k];
     const buddy = buddyOf(d.assistant) || ASSISTANTS[0];
-    if (d.status === "brewing") body = <Waiting role={role} assistant={buddy} />;
-    else if (d.status === "choosing") body = <FutureSelector key={d.id} entry={d} role={role} onSelect={async (selection) => absorb(await choose(d.id, selection))} />;
+    if (d.status === "brewing") body = <Waiting role={role} assistant={buddy} filming={!!d.picked} />;
+    else if (d.status === "choosing") body = <FutureSelector key={d.id} entry={d} role={role} onSelect={async (selection) => { if (!selection.skip) setDream(d.id, { picked: true }); absorb(await choose(d.id, selection)); }} />;
     else if (d.nightmare)
       body = <Book locked role={role} assistant={buddy} entry={d} spine={spineOf(dreams, k)} onClose={() => setScreen("home")} onWhatIf={(whatIf) => setDream(openId, { whatIf, status: "shelved" })} />;
     else
@@ -524,11 +525,11 @@ function Pick({ role, first, initial, onBack, onDone }) {
     <div className="wa-screen wa-night">
       <div className="stars" />
       <BackButton className="back-home" onClick={onBack} />
-      <h2 className="wa-h">{p ? "이번 꿈은 어느 조수와 만들까요?" : "감독님, 이번 꿈은 누구랑 만들까?"}</h2>
+      <h2 className="wa-h">{p ? "감독님, 이번 꿈은 어느 조감독과 만들까요?" : "감독, 이번 꿈은 누구랑 만들까?"}</h2>
       <p className="wa-sub left">
         {first
-          ? p ? "조수가 오늘 이야기를 물어보고, 꿈 공장에 재료를 전해 줘요. 꿈을 만들 때마다 다른 조수를 고를 수 있어요." : "조수가 오늘 이야기를 물어보고 꿈 공장에 재료를 전해 줘. 꿈을 만들 때마다 다른 조수를 골라도 돼."
-          : p ? "꿈마다 다른 조수를 고를 수 있어요." : "꿈마다 다른 조수랑 만들 수 있어."}
+          ? p ? "여기서는 꿈을 만드는 사람을 감독이라고 불러요. 조감독이 오늘 이야기를 물어보고 재료를 모아 줘요." : "조감독이 오늘 이야기를 물어보고 재료를 모아 줘. 꿈을 만들 때마다 다른 조감독을 골라도 돼."
+          : p ? "꿈마다 다른 조감독을 고를 수 있어요." : "꿈마다 다른 조감독이랑 만들 수 있어."}
       </p>
       <div className="pick">
         {ASSISTANTS.map((x) => (
@@ -546,10 +547,10 @@ function Pick({ role, first, initial, onBack, onDone }) {
           <p className="pick-about">{a.about[p ? 1 : 0]}</p>
         </div>
       ) : (
-        <p className="pick-hint">{p ? "조수를 누르면 어떤 말투인지 볼 수 있어요." : "조수를 누르면 어떤 말투인지 볼 수 있어."}</p>
+        <p className="pick-hint">{p ? "조감독을 누르면 어떤 말투인지 볼 수 있어요." : "조감독을 누르면 어떤 말투인지 볼 수 있어."}</p>
       )}
       <button className="wa-btn glow" disabled={!id} onClick={() => onDone(id)}>
-        {a ? `${a.with} 꿈 만들기` : "조수를 골라 주세요"}
+        {a ? `${a.with} 꿈 만들기` : p ? "조감독을 골라 주세요" : "조감독을 골라 줘"}
       </button>
     </div>
   );
@@ -707,7 +708,7 @@ function Home({ role, name, dreams, mates = [], day, reflections = {}, dreamBy =
           {onIntro&&<button type="button" className="director-replay" onClick={onIntro}>감독 안내</button>}
         </div>
         <div className="home-headline">
-          <h1 className="home-title">{p ? `${name} 님의` : `${name}의`} 꿈</h1>
+          <h1 className="home-title">{name ? (p ? `${name} 님의` : `${name}의`) : "나의"} 꿈</h1>
         </div>
         <WeekSky dreams={made} today={today} over={over} />
       </header>
@@ -970,7 +971,7 @@ function Chat({ role, assistant, day, nth, readPhoto, onCancel, onDone }) {
   }
 
   const filled = Object.keys(answers).length;
-  const lines = finished ? (p ? ["재료를 모았어요. 언제의 미래인지, 누가 등장할지 골라 주세요."] : ["재료를 모았어! 언제의 미래인지, 누가 등장할지 골라 보자."]) : [...(i === 0 ? tone.hello : []), ...step.say];
+  const lines = finished ? tone.done : [...(i === 0 ? tone.hello : []), ...step.say];
   const noted = steps.filter((x) => x.key in answers);
 
   return (
@@ -1126,8 +1127,10 @@ const NOTICE = {
   },
 };
 // 꿈을 보낸 뒤 기다리는 화면. 꿈이 도착하면 곧바로 책이 열린다. 뒤로 가기는 없다.
-function Waiting({ role, assistant }) {
+// filming: 미래를 고른 뒤 꿈(그림책)을 만드는 동안에는 "촬영 중" 연출(시안). 미래 후보를 만드는 동안에는 이전 화면 그대로.
+function Waiting({ role, assistant, filming }) {
   const p = role === "parent";
+  if (filming) return <Filming role={role} buddy={<Buddy id={assistant.id} size={72} />} />;
   return (
     <div className="wa-screen wa-notice wa-waiting">
       <div className="notice-body" role="status" aria-live="polite">
